@@ -180,13 +180,17 @@ describe("サブテーブルの行 id を保持する", () => {
 		expect(after).toEqual(before);
 	});
 
-	test("id が null の行（作成画面）では id を渡さない", () => {
-		const target = findWithRow((row) => row.id === null);
+	/**
+	 * 仮 ID を付けたまま REST に渡すと新規行として保存される
+	 * （`fixtures/write-behavior.md` の `subtable-temp-id`）。除く必要は無い
+	 */
+	test("仮 ID の行は id 付きのまま変換される", () => {
+		const target = findWithRow((row) => row.id === "<temp-row-id>");
 		expect(target).toBeDefined();
 		if (target === undefined) return;
 
-		const after = rowsAfter(target.record, target.code);
-		expect(after.every((row) => !("id" in row))).toBe(true);
+		const after = rowsAfter(target.record, target.code).map((row) => row.id);
+		expect(after).toContain("<temp-row-id>");
 	});
 
 	test("テーブル内の CALC は除かれる", () => {
@@ -327,9 +331,8 @@ describe("convertField: フィールド 1 つの変換", () => {
 						t_calc: { type: "CALC", value: "9" },
 					},
 				},
-				// 作成画面の新規行。id は null で、渡してはいけない
+				// 自前で組み立てた新規行。id は無い
 				{
-					id: null,
 					value: { t_text: { type: "SINGLE_LINE_TEXT", value: "b" } },
 				},
 			],

@@ -272,6 +272,25 @@ export const REQUIRED_CONTEXTS: readonly ContextRequirement[] = [
 		why: "一覧からの削除。インライン編集は recordId が文字列だったので、削除も確かめる",
 	},
 
+	{
+		match: "exact",
+		event: "app.record.detail.delete.submit.success",
+		source: "event.record",
+		why: "DeleteSubmitSuccessEvent が record を持たないこと。recordId が文字列であること",
+	},
+	{
+		match: "exact",
+		event: "mobile.app.record.detail.delete.submit.success",
+		source: "event.record",
+		why: "モバイルの削除成功の appId が number であること。保存の成功はモバイルだけ文字列だった",
+	},
+	{
+		match: "exact",
+		event: "app.record.index.delete.submit.success",
+		source: "event.record",
+		why: "一覧からの削除成功が詳細と同形かどうか",
+	},
+
 	// --- 値の変更 ---
 	{
 		match: "prefix",
@@ -291,7 +310,7 @@ export const REQUIRED_CONTEXTS: readonly ContextRequirement[] = [
 		match: "exact",
 		event: "screen.edit.addRow",
 		source: "kintone.app.record.get",
-		why: "保存済みレコードで id を渡さずに行を追加でき、その行の id が null になること",
+		why: "保存済みレコードで id を渡さずに行を追加でき、その行に仮 ID が振られること",
 	},
 	{
 		match: "exact",

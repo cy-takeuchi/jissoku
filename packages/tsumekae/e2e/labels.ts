@@ -39,16 +39,30 @@ export const SAVE_BUTTON = /^(保存|Save)$/;
 export const CUSTOMIZE_ERROR =
 	/(カスタマイズ用のJavaScript|JavaScript for customization)/;
 
-export const ADD_ROW = /^(行を追加|Add row)$/;
-export const DELETE_ROW = /^(この行を削除|Delete this row)$/;
+/**
+ * テーブルの行の追加ボタン。
+ *
+ * 日本語表示では「行を追加する」（2026-12-03 実測）。
+ * 「行を追加」は実測ではなく想定で書いてあったもので、日本語表示で空振りした。
+ */
+export const ADD_ROW = /^(行を追加する|Add row)$/;
+/**
+ * テーブルの行の削除ボタン。
+ *
+ * **日本語の名前は確かめていない。** 2026-12-03 に日本語表示で通ったが、
+ * 2 つのどちらに当たったのかは見ていない。
+ */
+export const DELETE_ROW = /^(この行を削除する|この行を削除|Delete this row)$/;
 
 /**
  * 一覧のインライン編集を開くボタン。行の右端にある。
  *
  * `aria-label` を持つので役割と名前で掴める（実測 2026-09-05）。
  * 保存ボタンは開いてから現れ、名前は `SAVE_BUTTON` と同じだった。
+ *
+ * 日本語表示では「編集する」（2026-12-03 実測）。
  */
-export const EDIT_RECORD = /^(編集|Edit)$/;
+export const EDIT_RECORD = /^(編集する|Edit)$/;
 
 /**
  * プロセス管理のアクションを確定するボタン。
@@ -59,10 +73,10 @@ export const EDIT_RECORD = /^(編集|Edit)$/;
  *
  * アクション名そのものは `build.ts` で我々が決めたものなので言語に依存しないが、
  * この確定ボタンは kintone の UI の文字なので依存する。
- * 実測できたのは英語表示の `Confirm` だけで、日本語側はこのファイルの
- * 他の項目と同じく kintone の UI からの想定。
+ * 英語表示は `Confirm`、日本語表示は「実行」（2026-12-03 実測）。
+ * 日本語を「確認」と想定して書いていて、空振りした。
  */
-export const PROCESS_CONFIRM = /^(確認|Confirm)$/;
+export const PROCESS_CONFIRM = /^(実行|Confirm)$/;
 
 /**
  * レコードの削除。
@@ -78,7 +92,10 @@ export const PROCESS_CONFIRM = /^(確認|Confirm)$/;
  * 完全一致で `Delete` と書いて空振りした。
  */
 export const OPTIONS_MENU = /^(オプション|Options)$/;
-export const DELETE_RECORD = /^(レコードを削除|Delete record)$/;
+// 日本語表示の同じメニューは「レコードを編集する」「レコードを再利用する」
+// だった（2026-12-03 実測）。削除そのものの名前は見ていないので両方受ける
+export const DELETE_RECORD =
+	/^(レコードを削除する|レコードを削除|Delete record)$/;
 
 /**
  * モバイル詳細の操作メニューを開くボタン。削除はこの中にある。
@@ -88,7 +105,10 @@ export const DELETE_RECORD = /^(レコードを削除|Delete record)$/;
  * `getClientRects()` は `visibility: hidden` を見抜けないので、
  * 「描画されている＝押せる」と判断すると空振りする。
  */
-export const MOBILE_RECORD_MENU = /(操作メニュー|Open the action menu)/;
+// 日本語表示では「レコードの操作メニューを開く」（2026-12-03 実測）。
+// 「操作メニュー」の部分一致だと、アプリ名のボタンにも当たって 2 件になった
+export const MOBILE_RECORD_MENU =
+	/(^レコードの操作メニューを開く$|Open the action menu)/;
 
 /**
  * 削除の確認。
@@ -96,5 +116,8 @@ export const MOBILE_RECORD_MENU = /(操作メニュー|Open the action menu)/;
  * PC 詳細は `href` を持たない `<a>`（`Are you sure you want to delete?` の
  * ダイアログの中）。href が無いので **link ロールを持たない**。
  * モバイルは `window.confirm` で、DOM には出てこない。
+ *
+ * 一覧の行のボタンにも使う。日本語表示のそれは「削除する」（2026-12-03 実測）。
+ * **日本語表示の確認ダイアログの文字は確かめていない**ので「削除」も残す。
  */
-export const DELETE_CONFIRM = /^(削除|Delete)$/;
+export const DELETE_CONFIRM = /^(削除する|削除|Delete)$/;

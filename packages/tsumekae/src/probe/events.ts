@@ -68,6 +68,16 @@ export const EVENTS_DELETE_SUBMIT: KintoneEventName[] = [
 	pc("app.record.index.delete.submit"),
 ];
 
+/**
+ * 削除の成功イベント。
+ *
+ * **`record` を持たない**（2026-12-03 実測）。採るのは envelope だけ。
+ */
+export const EVENTS_DELETE_SUCCESS: KintoneEventName[] = [
+	...both("app.record.detail.delete.submit.success"),
+	pc("app.record.index.delete.submit.success"),
+];
+
 /** イベント名にフィールドコードが埋まる動的イベント。実行時にフィールド一覧から組み立てる */
 const changeEventPrefixes = [
 	...both("app.record.create.change"),

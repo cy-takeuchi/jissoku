@@ -59,6 +59,9 @@ export const isSavedContext = (sample: Sample): boolean => {
 	// 読み込み途中を拾ったわけではない
 	if (event === "mobile.app.record.edit.show") return false;
 	if (event.endsWith(".edit.show")) return true;
+	// 削除の成功は record を持たない（実測 2026-12-03）。
+	// 下の `.submit.success` に巻き込まれるので先に外す
+	if (event.endsWith(".delete.submit.success")) return false;
 	if (event.endsWith(".submit.success")) return true;
 	return event === "screen.detail" || event === "screen.index";
 };

@@ -232,12 +232,72 @@ export namespace Api {
 		periodicReport: boolean;
 	};
 
-	/** `app.getStatus()` が返すプロセス管理の設定 */
+	/**
+	 * `app.getStatus()` が返すプロセス管理の設定。
+	 *
+	 * 公式ドキュメントは戻り値の表を持たず、「REST API の `revision` プロパティを
+	 * 除いたものと同様の値」とだけ書いている。なのでこの型は
+	 * REST の「プロセス管理の設定を取得する」のレスポンスの表から書いた。
+	 * **JS API が本当に同じ形を返すかは確かめていない。**
+	 *
+	 * @see https://cybozu.dev/ja/kintone/docs/js-api/app/get-status/
+	 * @see https://cybozu.dev/ja/kintone/docs/rest-api/apps/settings/get-process-management-settings/
+	 */
 	export type ProcessStatus = {
 		enable: boolean;
-		stages: { name: string; fixed: boolean }[];
-		actions: { name: string; from: string; to: string }[];
+		/** プロセス管理を一度も設定していないアプリでは `null` */
+		states: { [statusName: string]: ProcessState } | null;
+		/** プロセス管理を一度も設定していないアプリでは `null` */
+		actions: ProcessAction[] | null;
 	};
+
+	/** ユーザー・グループ・組織を `type` と `code` で指す。プロセス管理の設定が使う */
+	export type ProcessEntity = {
+		type: "USER" | "GROUP" | "ORGANIZATION";
+		code: string;
+	};
+
+	/** `ProcessStatus["states"]` の 1 件 */
+	export type ProcessState = {
+		name: string;
+		/** 作業者向けの説明。未設定なら空文字列 */
+		instructions: string;
+		/** 0 始まりの順番。**数値ではなく文字列** */
+		index: string;
+		assignee: {
+			type: "ONE" | "ALL" | "ANY";
+			entities: {
+				entity:
+					| ProcessEntity
+					| { type: "FIELD_ENTITY" | "CUSTOM_FIELD"; code: string }
+					| { type: "CREATOR"; code: null };
+				includeSubs: boolean;
+			}[];
+		};
+	};
+
+	/**
+	 * `ProcessStatus["actions"]` の 1 件。
+	 *
+	 * `executableUser` は「作業者以外でも実行できるアクション」（`SECONDARY`）にしか無い。
+	 */
+	export type ProcessAction = {
+		name: string;
+		from: string;
+		to: string;
+		filterCond: string;
+	} & (
+		| { type: "PRIMARY" }
+		| {
+				type: "SECONDARY";
+				executableUser: {
+					entities: {
+						entity: ProcessEntity | { type: "FIELD_ENTITY"; code: string };
+						includeSubs: boolean;
+					}[];
+				};
+		  }
+	);
 
 	/** `app.getCategories()` が返すカテゴリーの設定 */
 	export type Categories = {

@@ -52,8 +52,7 @@ const convertValue = (field: LooseField): unknown => {
 			if (converted !== undefined) inner[code] = converted;
 		}
 		// id は保持する。除くと行が置き換わってデータが壊れる（実測）。
-		// ただし null（作成画面の新規行）のときは渡さない。
-		return row.id === undefined || row.id === null
+		return row.id === undefined
 			? { value: inner }
 			: { id: row.id, value: inner };
 	});

@@ -2,8 +2,8 @@
 
 ケース数: 22
 
-`toSetRecord`（未実装）が何を落とし、何を変換すべきかの根拠。
-「落とすべき」を仕様の推測で決めず、実際に渡した結果で決める（#14）。
+`toSetRecord`（未実装）が何を除き、何を変換すべきかの根拠。
+「除くべき」を仕様の推測で決めず、実際に渡した結果で決める（#14）。
 
 **採取日時は載せない。** 正規化で伏せているため
 （2 回続けて採るとバイト単位で同じ結果になる、という性質を保つ）。
@@ -30,7 +30,7 @@
 | FILE に fileKey だけを渡す（kintone-typeguard がこの形に削っている） | screen.edit | エラーなし（変化は未観測） | file=[] | file=[] |
 | FILE に空配列を渡す（添付を消せるか） | screen.edit | エラーなし（変化は未観測） | file=[] | file=[] |
 | 行 id を付けたままセルを書き換える（id が保たれるか。REST の行をそのまま渡せるか） | screen.edit | 受け入れ ／ 行 id は保たれた | subtable=[{"id":"<row-id>","value"… | subtable=[{"id":"<row-id>","value"… |
-| 行 id を外してセルを書き換える（id が振り直されるか、行が置き換わるか） | screen.edit | 受け入れ ／ 行 id は保たれた | subtable=[{"id":"<row-id>","value"… | subtable=[{"id":"<row-id>","value"… |
+| 行 id を外してセルを書き換える（id が振り直されるか、行が置き換わるか） | screen.edit | 受け入れ ／ **行 id が変わった** | subtable=[{"id":"<row-id>","value"… | subtable=[{"id":"<temp-row-id>","v… |
 | confirmed / recordId を付けたまま渡す（JS API 由来をそのまま渡した場合） | screen.edit | 受け入れ | singleLineText="文字列1行の値" | singleLineText="余分なキー付きで渡した値" |
 | type を省いて渡す（実測 2026-08-30 では落ちた。回帰として確かめる） | screen.edit | **拒否** | singleLineText="文字列1行の値" | singleLineText="文字列1行の値" |
 | 存在しないフィールドコードを渡す | screen.edit | **拒否** |  |  |

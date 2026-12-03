@@ -178,11 +178,50 @@ describe("サブテーブルの行 id", () => {
 		expect(offenders).toEqual([]);
 	});
 
-	test("Editing では null になりうる", () => {
-		const found = samples
+	// 採番済みの id と仮 ID は `tools/fixture/normalize.ts` が別の値に伏せている
+	const SAVED_ID = "<row-id>";
+	const TEMP_ID = "<temp-row-id>";
+	const idsIn = (sample: (typeof samples)[number]): string[] =>
+		rowIds(sample).map((id) => (id.k === "string" ? id.v : id.k));
+
+	test("Saved と Rest では採番済みの id。仮 ID は現れない", () => {
+		const offenders = samples
+			.filter((sample) => isSavedContext(sample) || isRestContext(sample))
+			.flatMap((sample) =>
+				idsIn(sample)
+					.filter((id) => id !== SAVED_ID)
+					.map((id) => `${sample.event}:${id}`),
+			);
+		expect(offenders).toEqual([]);
+	});
+
+	// 保存の成功は Saved の文脈なので、上のテストが「採番済みに置き換わる」を見ている
+	test("作成画面の行はすべて仮 ID", () => {
+		const onCreate = samples
 			.filter(isEditingContext)
-			.some((sample) => rowIds(sample).some((id) => id.k === "null"));
-		expect(found).toBe(true);
+			.filter(
+				(sample) =>
+					sample.event.includes(".create.") ||
+					sample.event.includes("screen.create"),
+			);
+		const ids = onCreate.flatMap(idsIn);
+		expect(ids.length).toBeGreaterThan(0);
+		expect(ids.filter((id) => id !== TEMP_ID)).toEqual([]);
+	});
+
+	test("編集画面では既存の行が採番済み、足した行が仮 ID で並ぶ", () => {
+		const mixed = samples.filter(isEditingContext).some((sample) => {
+			const ids = idsIn(sample);
+			return ids.includes(SAVED_ID) && ids.includes(TEMP_ID);
+		});
+		expect(mixed).toBe(true);
+	});
+
+	test("null の行 id は 1 件も現れない", () => {
+		const found = samples.some((sample) =>
+			rowIds(sample).some((id) => id.k === "null"),
+		);
+		expect(found).toBe(false);
 	});
 });
 

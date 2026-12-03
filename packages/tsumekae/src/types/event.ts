@@ -136,39 +136,22 @@ export type IndexShowEvent<Type extends string> = Base<Type> & {
  * - `change.<テーブルのコード>` … 例 `app.record.edit.change.subtable`
  * - `change.<表内フィールドのコード>` … 例 `app.record.edit.change.t_singleLineText`
  *
- * 実測 2026-08-31。UI 操作と `kintone.app.record.set()` の両方を、
+ * 実測 2026-12-03。UI 操作と `kintone.app.record.set()` の両方を、
  * 作成画面・編集画面の両方で測定。両画面で一致した。
  *
- * | 操作 | 経路 | `change.<テーブルのコード>` | `change.<表内フィールドのコード>` |
- * | --- | --- | --- | --- |
- * | セルの値を変える | UI | 飛ばない | **飛ぶ** |
- * | セルの値を変える | `set()` | 飛ばない | **飛ぶ** |
- * | 行を追加する | UI | **飛ぶ** | 飛ばない |
- * | 行を追加する | `set()` | 飛ばない | 飛ばない |
- * | 行を削除する | UI | **飛ぶ** | 飛ばない |
- * | 行を削除する | `set()` | 飛ばない | 飛ばない |
- *
- * まとめるとこうなる。
- *
- * - **`set()` は行の増減では何も発火しない。** 発火するのはセルの値が変わったときだけ
- * - **UI は行の増減で `change.<テーブルのコード>` を発火する**
- *
- * したがって `set()` で表を書き換えるプラグインは、
- * 自分の変更を change イベントで捕まえることを期待できない。
- *
- * なお値を入れた行を `set()` で足すと `change.<表内フィールドのコード>` が飛ぶが、
- * それは**セルに値が入ったため**で、行が増えたからではない。
- * 空の行（`value: ""`）を足すと何も飛ばないことで確認した。
+ * | 操作 | 経路 | 飛ぶイベント | `changes.type` | `changes.row` |
+ * | --- | --- | --- | --- | --- |
+ * | セルの値を変える | UI | `change.<表内フィールドのコード>` | 無い | その行 |
+ * | セルの値を変える | `set()` | `change.<表内フィールドのコード>` | 無い | その行 |
+ * | 行を追加する | UI | `change.<テーブルのコード>` | `UI_ADD_ROW` | 足した行 |
+ * | 行を削除する | UI | `change.<テーブルのコード>` | `UI_DELETE_ROW` | null |
+ * | 行を追加する | `set()` | `change.<テーブルのコード>` | `API_UPDATE_TABLE` | null |
+ * | 行を削除する | `set()` | `change.<テーブルのコード>` | `API_UPDATE_TABLE` | null |
  *
  * 表の外のフィールドは経路によらず `change.<フィールドコード>` が飛ぶ。
  * UI での値変更は**フォーカスを外したとき**に飛ぶ。
  *
- * 「飛ばない」の根拠: ハンドラを 270 件（両方のイベント名を含む）登録した状態で測り、
- * 発火した change サンプル 15 件のうち 14 件が各操作に対応した。
- * 残る 1 件は計測窓を使っていない操作（必須項目の入力）のもので、取りこぼしは無い。
- *
  * `changes.field` は SUBTABLE 全体ではなく**変更されたセルそのもの**が入る。
- * `changes.row` が非 null かどうかが、表内の変更かどうかの判別になる。
  */
 export type ChangeEvent<Type extends string, Record> = Base<Type> & {
 	record: Record;
@@ -178,7 +161,18 @@ export type ChangeEvent<Type extends string, Record> = Base<Type> & {
 /** change イベントが共通で持つ変更内容 */
 type ChangeBody = {
 	field: Editing.OneOf;
+	/**
+	 * 表内のセルの変更と、UI での行の追加のときだけ行が入る。
+	 * **行の削除と `set()` での行の増減では null**（2026-12-03 実測）
+	 */
 	row: Editing.SubtableRow | null;
+	/**
+	 * テーブルの行を増減させた操作の種類。
+	 *
+	 * **`change.<テーブルのコード>` にしか無い**（2026-12-03 実測）。
+	 * 表の外のフィールドや表内のセルの変更ではキーごと無い。
+	 */
+	type?: "UI_ADD_ROW" | "UI_DELETE_ROW" | "API_UPDATE_TABLE";
 };
 
 /**
@@ -303,6 +297,25 @@ export type IndexEditSubmitEvent<Type extends string> = {
 export type DeleteSubmitEvent<Type extends string> = Base<Type> & {
 	recordId: number;
 	record: SavedRecordWithMeta;
+};
+
+/**
+ * 削除の成功。
+ *
+ * 2026-12-03 実測。**`record` を持たない。** envelope のキーは
+ * `type` / `appId` / `recordId` の 3 つだけで、
+ * PC 詳細 / モバイル詳細 / PC 一覧の 3 経路とも同形だった。
+ *
+ * 削除の直前（`DeleteSubmitEvent`）とは 2 点違う。
+ *
+ * - 直前は完全な Saved レコードを持つ。消したレコードの値が要るなら直前で読む
+ * - **`recordId` は string**（直前は number）。保存の成功と同じ向きの非対称
+ *
+ * `appId` は**モバイルでも number**。保存の成功（`SubmitSuccessEvent`）は
+ * モバイルだけ文字列だったが、こちらはそうではなかった。
+ */
+export type DeleteSubmitSuccessEvent<Type extends string> = Base<Type> & {
+	recordId: string;
 };
 
 /**
@@ -469,6 +482,10 @@ type OtherRecordEvents = {
 	[K in WithMobile<"app.record.detail.process.proceed">]: ProcessProceedEvent<K>;
 } & {
 	"app.record.index.delete.submit": DeleteSubmitEvent<"app.record.index.delete.submit">;
+	"app.record.index.delete.submit.success": DeleteSubmitSuccessEvent<"app.record.index.delete.submit.success">;
+} & {
+	[K in WithMobile<"app.record.detail.delete.submit.success">]: DeleteSubmitSuccessEvent<K>;
+} & {
 	/**
 	 * 一覧のインライン編集を開いたとき。PC のみ。
 	 *

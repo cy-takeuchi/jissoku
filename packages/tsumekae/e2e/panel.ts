@@ -241,6 +241,29 @@ export const waitForSample = (
 };
 
 /**
+ * 指定した (イベント, 経路) が `count` 件に達するまで待つ。
+ *
+ * 同じイベントが 1 回の採取で何度も飛ぶとき（`detail.show` など）に使う。
+ * `waitForSample` は 1 件目で満たされてしまうので、
+ * **2 件目以降が採れる前に次の画面へ進めてしまう**。
+ * そうなると採れる・採れないが実行ごとに揺れ、実測データに差分が出る
+ * （2026-12-03。プロセス管理の実行後の `detail.show` で起きた）。
+ */
+export const waitForSampleCount = (
+	page: Page,
+	event: string,
+	source: string,
+	count: number,
+): Promise<unknown> =>
+	page.waitForFunction(
+		({ key, atLeast }) =>
+			((window as unknown as MaybeProbeWindow).__kintoneRecordProbe
+				?.coverage()
+				.find((entry) => entry.key === key)?.n ?? 0) >= atLeast,
+		{ key: `${event} / ${source}`, atLeast: count },
+	);
+
+/**
  * 実際に登録された change イベント名を取り出す。
  *
  * 「このイベントは飛ばなかった」という観測は、聞いていたことを示せて初めて

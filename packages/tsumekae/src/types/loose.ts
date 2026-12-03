@@ -24,11 +24,10 @@ export type LooseRecord = {
 /**
  * サブテーブルの行。
  *
- * `id` は Saved では string、Editing の新規行では null、
- * 自前で組み立てたときは無い、の 3 通りがありうる（実測）。
+ * `id` は自前で組み立てたときは無い。
  */
 export type LooseSubtableRow = {
-	id?: string | null;
+	id?: string;
 	value: LooseRecord;
 };
 
