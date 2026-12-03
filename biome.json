@@ -1,5 +1,5 @@
 {
-	"$schema": "https://biomejs.dev/schemas/2.5.14/schema.json",
+	"$schema": "https://biomejs.dev/schemas/2.6.9/schema.json",
 	"vcs": {
 		"enabled": true,
 		"clientKind": "git",
@@ -17,8 +17,16 @@
 		"enabled": true,
 		"indentStyle": "tab"
 	},
+	"markdown": {
+		"formatter": {
+			"enabled": false
+		}
+	},
 	"linter": {
 		"enabled": true,
+		"domains": {
+			"playwright": "none"
+		},
 		"rules": {
 			"preset": "recommended",
 			"complexity": {
@@ -26,6 +34,16 @@
 			}
 		}
 	},
+	"overrides": [
+		{
+			"includes": ["packages/tsumekae/e2e/**"],
+			"linter": {
+				"domains": {
+					"playwright": "recommended"
+				}
+			}
+		}
+	],
 	"assist": {
 		"actions": {
 			"source": {

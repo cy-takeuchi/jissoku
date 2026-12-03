@@ -2352,8 +2352,8 @@ Vite / esbuild minify / tree-shaking 有効。
 | 使い方 | バンドルに載る量 | gzip |
 |---|--:|--:|
 | **型だけ**（`import type`） | **0 B** | **0 B** |
-| `guard.*` だけ | 2,194 B | 935 B |
-| 全部（`import * as`） | 9,531 B | 3,092 B |
+| `guard.*` だけ | 2,265 B | 977 B |
+| 全部（`import * as`） | 9,627 B | 3,144 B |
 
 ### 入口を再輸出だけにする
 

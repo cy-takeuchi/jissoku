@@ -1,3 +1,4 @@
+// biome-ignore-all lint/performance/useDomNodeTextContent: 確かめたいのは「画面に出ている文字」。textContent は非表示の要素の文字も拾うので、メニューの中にあるのか画面に出ているのかを区別できなくなる
 import { createClient } from "@jissoku/rig/client";
 import { env } from "@jissoku/rig/env";
 import { test } from "@playwright/test";
