@@ -42,6 +42,12 @@ const PLACEHOLDER = {
 	entityName: "<entity-name>",
 	fileKey: "<file-key>",
 	rowId: "<row-id>",
+	/**
+	 * 画面が新規行に振る仮 ID。保存すると採番済みの id に置き換わる。
+	 * **採番済みの id と区別して伏せる。** 同じ値に潰すと、
+	 * 「作成画面の行は仮 ID」という実測がフィクスチャから読めなくなる
+	 */
+	tempRowId: "<temp-row-id>",
 	at: "<at>",
 	viewId: -1,
 	viewName: "<view-name>",
@@ -68,6 +74,18 @@ const maskString = (
 	if (node.v === "") return node;
 	return { k: "string", v: to };
 };
+
+/**
+ * 行 id。採番済み（数字だけ）か、画面が振った仮 ID（UUID 形式）かを残して伏せる。
+ * null は null のまま（`maskString` が文字列以外を素通しする）
+ */
+const maskRowId = (node: Probed | undefined): Probed | undefined =>
+	maskString(
+		node,
+		node?.k === "string" && !/^\d+$/.test(node.v)
+			? PLACEHOLDER.tempRowId
+			: PLACEHOLDER.rowId,
+	);
 
 const maskNumber = (
 	node: Probed | undefined,
@@ -163,7 +181,7 @@ const maskRows = (node: Probed): Probed => {
 			if (row.k !== "object") return row;
 			const inner = row.props.value;
 			return withProps(row, {
-				id: maskString(row.props.id, PLACEHOLDER.rowId),
+				id: maskRowId(row.props.id),
 				value: inner === undefined ? undefined : maskProbed(inner),
 			});
 		}),
@@ -205,7 +223,7 @@ const maskProbed = (node: Probed): Probed => {
 	) {
 		const inner = node.props.value;
 		return withProps(node, {
-			id: maskString(node.props.id, PLACEHOLDER.rowId),
+			id: maskRowId(node.props.id),
 			value: maskProbed(inner),
 		});
 	}

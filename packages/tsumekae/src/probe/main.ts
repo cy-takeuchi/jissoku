@@ -17,6 +17,7 @@ import {
 	buildChangeEvents,
 	EVENTS_AFTER_SUBMIT,
 	EVENTS_DELETE_SUBMIT,
+	EVENTS_DELETE_SUCCESS,
 	EVENTS_WITH_RECORD,
 	EVENTS_WITH_RECORDS,
 } from "./events.js";
@@ -127,6 +128,18 @@ on(EVENTS_DELETE_SUBMIT, (event) => {
 	record(event.type, "event.record", event.record, {
 		envelope: probe(event),
 		structure: inspectStructure(event.record),
+	});
+	return event;
+});
+
+on(EVENTS_DELETE_SUCCESS, (event) => {
+	// 実測では record は無かった（2026-12-03）。それでも在れば採る形にしておく。
+	// 削除の直前のイベントは「record を持たない」想定が実測で外れていて、
+	// 型の主張どおりにしか採らないと、形が変わったときに気づけない
+	const found = (event as { record?: unknown }).record;
+	record(event.type, "event.record", found, {
+		envelope: probe(event),
+		...(found === undefined ? {} : { structure: inspectStructure(found) }),
 	});
 	return event;
 });
@@ -442,12 +455,10 @@ const doRegisterChangeEvents = async (): Promise<void> => {
  * change イベントのうち `changes.row` が null にならない唯一のケースが
  * サブテーブル内の変更で、`ChangeEvent` 型の row を支える唯一の根拠になる。
  *
- * 行を追加するのではなく既存の行を書き換えるのは、
- * 新規行に渡すべき id の形（null か省略か）が未測定だから。
  * kintone は作成画面のサブテーブルに空行を 1 つ用意するので、それを使う。
  */
 type LooseRow = {
-	id?: string | null;
+	id?: string;
 	value: Record<string, { type?: string; value?: unknown }>;
 };
 

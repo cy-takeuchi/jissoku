@@ -25,7 +25,7 @@ import { isExcludedOnSet } from "./setFieldTypes.js";
  * | | REST `updateRecord` | `set()` |
  * |---|---|---|
  * | 読み取り専用 8 種別 | **全部拒否**（除くのは必須） | `CATEGORY` だけ拒否 |
- * | 行 id を除く | **行が置き換わりデータが壊れる** | id が保たれる |
+ * | 行 id を除く | **行が置き換わりデータが壊れる** | **行が置き換わる** |
  * | `type` の省略 | REST は `{ value }` だけで通る | **拒否される** |
  *
  * 片方の結果を流用すると、緩すぎるか厳しすぎるかのどちらかになる。
@@ -44,7 +44,7 @@ import { isExcludedOnSet } from "./setFieldTypes.js";
  * | | 理由 |
  * |---|---|
  * | `FILE` の値 | 4 キー（`contentType` / `fileKey` / `name` / `size`）のままで通る |
- * | サブテーブルの行 `id` | 除いても保たれる。REST とは逆 |
+ * | サブテーブルの行 `id` | **保つ。** 除くと仮 ID の新しい行に置き換わる |
  * | `null` の値 | 受け入れられ、値が未入力になる。**変換は要らない** |
  *
  * `null` を渡せることが `REST` → `set()` の要点。
@@ -87,10 +87,9 @@ export const convertFieldForSet = (field: LooseField): SetRecord[string] => {
 				if (isExcludedOnSet(cell.type)) continue;
 				inner[code] = convertFieldForSet(cell);
 			}
-			// **行 id は除いても保たれる**（実測）。
-			// それでも渡すのは、REST から来た行をそのまま扱えるようにするため。
-			// null（作成画面の新規行）のときは渡さない
-			return row.id === undefined || row.id === null
+			// **行 id は保つ。** 除くと既存の行が仮 ID の新しい行に置き換わる
+			// （2026-12-03 実測）
+			return row.id === undefined
 				? { value: inner }
 				: { id: row.id, value: inner };
 		}),

@@ -231,15 +231,18 @@ export namespace Editing {
 		| GroupSelect;
 
 	/**
-	 * 行 id は作成画面では null。
-	 * 編集画面で行を追加した直後も null になりうる（実測: EDIT_LIVE で null と string の両方）。
+	 * 行 id。作成画面の行と、編集画面で足した行には
+	 * **仮 ID（UUID 形式の文字列）**が入る（2026-12-03 実測）。
+	 * 保存すると採番済みの id（数字の文字列）に置き換わる。
+	 *
+	 * 仮 ID か採番済みかは文字列の形でしか区別できない。
 	 */
 	export type SubtableRow<
 		T extends { [fieldCode: string]: InSubtable } = {
 			[fieldCode: string]: InSubtable;
 		},
 	> = {
-		id: string | null;
+		id: string;
 		value: T;
 	};
 

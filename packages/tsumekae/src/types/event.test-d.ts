@@ -172,6 +172,33 @@ describe("モバイル（2026-09-05 実測）", () => {
 	});
 });
 
+describe("削除の成功（2026-12-03 実測）", () => {
+	type Names =
+		| "app.record.detail.delete.submit.success"
+		| "mobile.app.record.detail.delete.submit.success"
+		| "app.record.index.delete.submit.success";
+
+	test("record を持たない。キーは type / appId / recordId だけ", () => {
+		expectTypeOf<keyof EventOf<Names>>().toEqualTypeOf<
+			"type" | "appId" | "recordId"
+		>();
+	});
+
+	test("recordId は string。削除の直前は number", () => {
+		expectTypeOf<EventOf<Names>["recordId"]>().toEqualTypeOf<string>();
+		expectTypeOf<
+			EventOf<"app.record.detail.delete.submit">["recordId"]
+		>().toEqualTypeOf<number>();
+	});
+
+	test("appId はモバイルでも number。保存の成功はモバイルだけ文字列", () => {
+		expectTypeOf<EventOf<Names>["appId"]>().toEqualTypeOf<number>();
+		expectTypeOf<
+			EventOf<"mobile.app.record.edit.submit.success">["appId"]
+		>().toEqualTypeOf<string>();
+	});
+});
+
 describe("削除（2026-09-05 実測）", () => {
 	test("record を持つ。当初は持たないと書いていた", () => {
 		expectTypeOf<
@@ -198,6 +225,13 @@ describe("change 系", () => {
 		type E = EventOf<"app.record.edit.change.singleLineText">;
 		expectTypeOf<E["record"]>().toEqualTypeOf<EditingRecordWithMeta>();
 		expectTypeOf<E["changes"]["row"]>().not.toBeNever();
+	});
+
+	test("changes.type は在るとは限らず、在れば 3 種のどれか（2026-12-03 実測）", () => {
+		type E = EventOf<"app.record.edit.change.subtable">;
+		expectTypeOf<E["changes"]["type"]>().toEqualTypeOf<
+			"UI_ADD_ROW" | "UI_DELETE_ROW" | "API_UPDATE_TABLE" | undefined
+		>();
 	});
 
 	test("recordId の有無が画面で違う（2026-09-05 実測）", () => {

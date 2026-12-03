@@ -245,6 +245,27 @@ export const cases: Case[] = [
 			`行数=${rowsOf(after.subtable).length} 行 id = ${JSON.stringify(rowsOf(after.subtable).map((r) => r.id))}`,
 	},
 	{
+		id: "subtable-temp-id",
+		question:
+			"既存の行は id 付きのまま、仮 ID（UUID 形式）の行を 1 つ足して渡す（画面の新規行をそのまま書けるか）",
+		// 仮 ID は画面が振る値でサーバは知らない。画面から採った値である必要は無いので、
+		// 同じ形式の値をここで作る
+		build: (_codes, state) => ({
+			subtable: {
+				type: "SUBTABLE",
+				value: [
+					...state.subtableRowIds.map((id) => ({ id, value: {} })),
+					{
+						id: crypto.randomUUID(),
+						value: { t_singleLineText: { value: "仮 ID の行" } },
+					},
+				],
+			},
+		}),
+		inspect: (after) =>
+			`行数=${rowsOf(after.subtable).length} 行 id = ${JSON.stringify(rowsOf(after.subtable).map((r) => r.id))}`,
+	},
+	{
 		id: "unknown-field",
 		question: "存在しないフィールドコードを渡す",
 		build: () => ({ フィールドは存在しない: { value: "x" } }),

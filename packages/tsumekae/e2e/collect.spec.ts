@@ -30,6 +30,7 @@ import {
 	registeredChangeEvents,
 	waitForPanel,
 	waitForSample,
+	waitForSampleCount,
 } from "./panel";
 
 /**
@@ -204,6 +205,9 @@ test("実 kintone から採取する", async ({ page }) => {
 		"app.record.detail.process.proceed",
 		"event.record",
 	);
+	// **実行すると詳細画面が描き直され、`detail.show` がもう一度飛ぶ**
+	// （2026-12-03 実測）。これを待たずに次へ進むと、採れるかどうかが揺れる
+	await waitForSampleCount(page, "app.record.detail.show", "event.record", 2);
 
 	// --- 印刷画面 -----------------------------------------------------------
 	// この画面にはパネルを載せるヘッダが無い。だが採取に必要なのは
@@ -340,6 +344,13 @@ test("実 kintone から採取する", async ({ page }) => {
 		"mobile.app.record.detail.process.proceed",
 		"event.record",
 	);
+	// PC と同じく、実行後に `detail.show` がもう一度飛ぶのを待つ
+	await waitForSampleCount(
+		page,
+		"mobile.app.record.detail.show",
+		"event.record",
+		2,
+	);
 
 	// 編集。URL で直接開く（`show?record=N#mode=edit` に転送される）
 	await page.goto(`/k/m/${app}/edit?record=${mobileRecordId}`);
@@ -356,6 +367,13 @@ test("実 kintone から採取する", async ({ page }) => {
 		page,
 		"mobile.app.record.edit.submit.success",
 		"event.record",
+	);
+	// 保存すると詳細画面に戻り、`detail.show` が飛ぶ。これも待つ
+	await waitForSampleCount(
+		page,
+		"mobile.app.record.detail.show",
+		"event.record",
+		3,
 	);
 
 	// --- 削除 -----------------------------------------------------------------
@@ -383,6 +401,11 @@ test("実 kintone から採取する", async ({ page }) => {
 		"mobile.app.record.detail.delete.submit",
 		"event.record",
 	);
+	await waitForSample(
+		page,
+		"mobile.app.record.detail.delete.submit.success",
+		"event.record",
+	);
 	forget(mobileRecordId);
 	// **削除すると kintone が一覧へ遷移する。**
 	// その最中に次の goto を始めると net::ERR_ABORTED で落ちる（実測）。
@@ -395,6 +418,11 @@ test("実 kintone から採取する", async ({ page }) => {
 	await page.getByRole("button", { name: OPTIONS_MENU }).click();
 	await deleteRecord(page, page.getByRole("menuitem", { name: DELETE_RECORD }));
 	await waitForSample(page, "app.record.detail.delete.submit", "event.record");
+	await waitForSample(
+		page,
+		"app.record.detail.delete.submit.success",
+		"event.record",
+	);
 	forget(recordId);
 	// 詳細画面から削除しても一覧へ遷移する。同じく着地を待つ
 	await waitForPanel(page, "screen.index");
@@ -413,6 +441,11 @@ test("実 kintone から採取する", async ({ page }) => {
 		recordRow(page, extra.id).getByRole("button", { name: DELETE_CONFIRM }),
 	);
 	await waitForSample(page, "app.record.index.delete.submit", "event.record");
+	await waitForSample(
+		page,
+		"app.record.index.delete.submit.success",
+		"event.record",
+	);
 	forget(extra.id);
 
 	// --- set() の受け入れ挙動（#14）-------------------------------------------

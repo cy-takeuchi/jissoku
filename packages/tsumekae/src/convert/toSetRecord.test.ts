@@ -162,14 +162,6 @@ describe("触らないもの", () => {
 		expect(rows[0]?.id).toBe("42");
 	});
 
-	test("行 id が null なら渡さない（作成画面の新規行）", () => {
-		const out = toSetRecord({
-			table: { type: "SUBTABLE", value: [{ id: null, value: {} }] },
-		});
-		const rows = (out.table?.value ?? []) as object[];
-		expect("id" in (rows[0] ?? {})).toBe(false);
-	});
-
 	// **null は受け入れられ、値が未入力になる**（実測）。
 	// REST の未入力をそのまま渡せることが REST → set() の要点
 	test("null をそのまま渡す", () => {

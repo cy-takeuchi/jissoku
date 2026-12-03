@@ -42,9 +42,9 @@ describe("Saved と Editing の違いが型に出ている", () => {
 });
 
 describe("サブテーブルの行 id", () => {
-	test("Saved は文字列、Editing は null になりうる", () => {
+	test("Saved も Editing も文字列", () => {
 		expectTypeOf<Saved.SubtableRow["id"]>().toEqualTypeOf<string>();
-		expectTypeOf<Editing.SubtableRow["id"]>().toEqualTypeOf<string | null>();
+		expectTypeOf<Editing.SubtableRow["id"]>().toEqualTypeOf<string>();
 	});
 });
 
