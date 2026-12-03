@@ -21,6 +21,7 @@ export * as guard from "./guard.js";
 export { FormDefinitionError, toForm } from "./toForm.js";
 // --- 整形後の型。消費側の主要な語彙は `Field.OneOf` ---
 export type {
+	BuiltinPlacement,
 	Element,
 	ElementParent,
 	Field,
@@ -31,7 +32,6 @@ export type {
 	LookupSingleLineTextProperty,
 	Parent,
 	Table,
-	Unplaced,
 } from "./types/field.js";
 // --- 生のフォーム定義の型。`toForm` の入力。
 // `@kintone/rest-api-client` を入れずにフォーム定義に型を付けたいときにも使える ---

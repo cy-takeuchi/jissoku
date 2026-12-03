@@ -14,8 +14,11 @@ kintone の**フォーム定義**（`getFormFields` / `getFormLayout`）を、
 
 ## 実測の根拠
 
-**`fixtures/form/definition.json` が唯一の根拠。** 手で編集しない。
+**`fixtures/form/definition.json` が型の根拠。** 手で編集しない。
 `pnpm run app:collect-form` → `pnpm run fixture:form` で生成する。
+
+`placed` が種別で決まることの根拠は `fixtures/layout-behavior.md`
+（`pnpm run probe:layout` が生成する。動作テスト環境のレイアウトを書き換えて戻す）。
 
 測る対象は tsumekae が建てた検証アプリ。**同じアプリを 2 つのパッケージが測る。**
 アプリの定義は `../tsumekae/tools/fixture-app/` にある。
@@ -60,18 +63,24 @@ kintone-pretty-fields が 30 個のガードを必要としたのはこれが原
 ### 種別ごとのガードを出さない
 
 TypeScript 5.5 以降は型述語を推論するので、`filter((f) => f.type === "NUMBER")` で絞れる。
-出すのは**入れ子の判別子で埋まらないもの**だけ
-（`isInSubtable` / `isInGroup` / `isTopLevel`）。
+出すのは**入れ子の判別子で埋まらないもの**（`isInSubtable` / `isInGroup` / `isTopLevel`）と、
+置かれているものに絞る入口の `isPlaced` だけ。
 
 ### 派生値を持たない
 
 `sortedOptions` / `isLookupCopy` を足さない。フィールドの内容はそのまま返す。
 どちらも kintone-pretty-fields にあって、消費側 6 本のうち 1 つも使っていなかった。
 
-### `unplaced` を `parent: null` で兼ねない
+### `parent === null` をトップレベルと読まない
 
-「フォームに置かれていない」と「トップレベルに置かれている」は違う。
-兼ねると消費側が `setFieldShown` を呼んで失敗する。
+フォームに置かれていないフィールドも `fields` に入り、`parent: null` を持つ。
+区別は `placed`。`guard.isTopLevel` から `placed` の判定を外さない
+（外すと消費側が `setFieldShown` を呼んで失敗する）。
+
+### `placed` の型を緩めない
+
+種別で決まる（`fixtures/layout-behavior.md`）。全種別を `boolean` にすると
+絞っても型が変わらず、置かれていないものを tsc が止められない。
 
 ## 検査
 
@@ -93,3 +102,4 @@ biome はリポジトリのルートで 1 回だけ回す。
 |---|---|
 | `fixtures/form/definition.json` を手で編集 | 実測の根拠が実測でなくなる |
 | `pnpm run app:collect-form` を勝手に実行 | 実 kintone に接続する。認証情報が要る |
+| `pnpm run probe:layout` を勝手に実行 | 検証アプリの動作テスト環境のレイアウトを書き換える |

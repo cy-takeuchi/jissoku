@@ -9,7 +9,6 @@ import type {
 	LookupSingleLineTextProperty,
 	Parent,
 	Table,
-	Unplaced,
 } from "./types/field.js";
 import type { Layout, Properties, Property } from "./types/raw.js";
 
@@ -70,10 +69,6 @@ type SubtableParent = Extract<Parent, { type: "SUBTABLE" }>;
  * 利用者側で `filter` の推論が死ぬ（分けた理由そのもの）。
  *
  * 6 プロパティしか無いので書き下す（2026-09-10 実測）。
- *
- * **2 箇所にあった。** レイアウトに置かれたもの（`lookupField`）と
- * `unplaced` 行きのもので同じ写しを持っていて、
- * プロパティが増えたときに片方だけ直る形になっていた。
  */
 const splitLookup = (
 	property: Property.Lookup,
@@ -93,7 +88,7 @@ export const toForm = (
 	const tables: Table[] = [];
 	const groups: Group[] = [];
 	const elements: Element.OneOf[] = [];
-	/** レイアウトが消費したトップレベルのコード。残りが `unplaced` になる */
+	/** レイアウトが消費したトップレベルのコード */
 	const placed = new Set<string>();
 
 	const propertyOf = (code: string, where: string): Property.OneOf => {
@@ -115,7 +110,7 @@ export const toForm = (
 		property: Property.Lookup,
 		parent: P,
 	): (Field.LookupSingleLineText | Field.LookupNumber) & { parent: P } => {
-		return { ...splitLookup(property), parent };
+		return { ...splitLookup(property), placed: true, parent };
 	};
 
 	/** 行に置かれたフィールド。所属はトップレベル（`null`）かグループ */
@@ -137,7 +132,7 @@ export const toForm = (
 					`${property.code} (${property.type}) がレイアウトの行に現れました。この種別は行に置けません`,
 				);
 			default:
-				return { ...property, parent };
+				return { ...property, placed: true, parent };
 		}
 	};
 
@@ -147,7 +142,7 @@ export const toForm = (
 		parent: SubtableParent,
 	): Field.InSubtable => {
 		if ("lookup" in property) return lookupField(property, parent);
-		return { ...property, parent };
+		return { ...property, placed: true, parent };
 	};
 
 	const walkRow = (row: Layout.Row, parent: ElementParent): void => {
@@ -225,31 +220,36 @@ export const toForm = (
 	}
 
 	/**
-	 * レイアウトが消費しなかったトップレベルのプロパティ。
-	 *
-	 * **`parent` を付けない。** 「フォームに置かれていない」ことと
-	 * 「トップレベルに置かれている」（`parent: null`）は違う。
+	 * レイアウトが消費しなかったトップレベルのプロパティ。置かれているものの後に並べる。
 	 *
 	 * `enabled` で絞らない。フィールドの内容をそのまま返す
 	 * （絞るかどうかは利用者が決める）。
 	 */
-	const unplaced: Unplaced[] = [];
 	for (const [code, property] of Object.entries(properties)) {
 		if (placed.has(code)) continue;
-		if ("lookup" in property) {
-			// 置かれていないルックアップも種別ごとに分ける。
-			// 分け方は `splitLookup` の 1 箇所（所属を付けないだけの違い）
-			unplaced.push(splitLookup(property));
-			continue;
+		if ("lookup" in property) throw notInLayout(property);
+		switch (property.type) {
+			case "RECORD_NUMBER":
+			case "CREATOR":
+			case "CREATED_TIME":
+			case "MODIFIER":
+			case "UPDATED_TIME":
+			case "CATEGORY":
+			case "STATUS":
+			case "STATUS_ASSIGNEE":
+				fields.push({ ...property, placed: false, parent: null });
+				break;
+			// レイアウトから省くと `updateFormLayout` が拒否する種別
+			// （`fixtures/layout-behavior.md`）。ここに来るのは入力の食い違い
+			default:
+				throw notInLayout(property);
 		}
-		if (property.type === "SUBTABLE") {
-			// 中のフィールドは持たせない（Table と同じ形にする）
-			const { label, noLabel } = property;
-			unplaced.push({ type: "SUBTABLE", code, label, noLabel });
-			continue;
-		}
-		unplaced.push(property);
 	}
 
-	return { fields, tables, groups, elements, unplaced };
+	return { fields, tables, groups, elements };
 };
+
+const notInLayout = (property: Property.OneOf): FormDefinitionError =>
+	new FormDefinitionError(
+		`${property.code} (${property.type}) が properties にありますがレイアウトにありません。この種別はフォームから外せません。getFormFields と getFormLayout の結果が同じアプリ・同じ revision のものか確認してください`,
+	);

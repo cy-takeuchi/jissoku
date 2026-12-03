@@ -6,7 +6,7 @@ import type { Layout, LookupConfig, Property } from "./raw.js";
  * `Raw`（`getFormFields` / `getFormLayout` が返す形）に対して、
  * この層がやることは 2 つだけ。
  *
- *  1. **所属を必須のプロパティにする**（`parent`）。親のラベルも持つ
+ *  1. **所属を必須のプロパティにする**（`parent` と `placed`）。親のラベルも持つ
  *  2. **ルックアップを種別ごとに分ける**
  *
  * それ以外はフィールドの内容をそのまま通す。
@@ -15,7 +15,7 @@ import type { Layout, LookupConfig, Property } from "./raw.js";
  *
  * ## `Raw` との差分は交差型で書く
  *
- * `Property.SingleLineText & { parent: FieldParent }` の形。
+ * `Property.SingleLineText & { placed: true; parent: FieldParent }` の形。
  * 全種別を書き下すと `Raw` と二重管理になり、しかも
  * **どちらが正か機械で言えなくなる**（`Raw` は公式と実測の両方で縛られている）。
  *
@@ -23,7 +23,7 @@ import type { Layout, LookupConfig, Property } from "./raw.js";
  * 「ホバー表示とエラーメッセージが壊れる導出」（kintone-typeguard が
  * `FFF<A,B,C,D>` で失敗した道）に当たる。交差型はそれには当たらない。
  *
- * 差分が `parent` だけであることは `field.test-d.ts` が縛っている。
+ * 差分が `parent` と `placed` だけであることは `field.test-d.ts` が縛っている。
  */
 
 /** 親のテーブル / グループ。`label` を持つので消費側がコードから引き直さなくて済む */
@@ -32,10 +32,11 @@ export type Parent =
 	| { type: "GROUP"; code: string; label: string };
 
 /**
- * 所属。`null` は**フォームのトップレベルに置かれている**という意味。
+ * 所属。
  *
- * 「フォームに置かれていない」は `null` ではなく `unplaced` で表す
- * （`Form` の項）。この 2 つを `null` で兼ねると区別できなくなる。
+ * **`null` だけでは「トップレベルに置かれている」と言えない。**
+ * フォームに置かれていないフィールドも `null` を持つ。
+ * 区別は `placed` で行う（`guard.isTopLevel` は両方を見る）。
  */
 export type FieldParent = Parent | null;
 
@@ -48,6 +49,17 @@ export type FieldParent = Parent | null;
  * その事実を型に出す。
  */
 export type ElementParent = Extract<Parent, { type: "GROUP" }> | null;
+
+/**
+ * フォームから外せる組み込みフィールドの置かれ方。
+ *
+ * `updateFormLayout` がレイアウトからの省略を受け入れるのは
+ * 組み込みフィールド 5 種だけ（`fixtures/layout-behavior.md`）。
+ * 置かれていないものに所属は無いので、2 つの組でしか現れない。
+ */
+export type BuiltinPlacement =
+	| { placed: true; parent: ElementParent }
+	| { placed: false; parent: null };
 
 /**
  * ルックアップのキーフィールドを種別ごとに分けたもの（所属を付ける前）。
@@ -92,54 +104,120 @@ export type LookupNumberProperty = {
 };
 
 /**
- * `Form.fields` の要素。**フォームに置かれた実フィールド。**
+ * `Form.fields` の要素。**値を持つフィールドすべて。**
  *
  * `SUBTABLE` と `GROUP` は入らない（`Form.tables` / `Form.groups` に分ける）。
- * `CATEGORY` / `STATUS` / `STATUS_ASSIGNEE` も入らない
- * （レイアウトに現れないので `Form.unplaced`）。
+ *
+ * ## `placed` は種別で決まる（`fixtures/layout-behavior.md`）
+ *
+ * | | `placed` |
+ * |---|---|
+ * | 通常のフィールド・ルックアップ・`REFERENCE_TABLE` | 必ず `true`。レイアウトから省くと `updateFormLayout` が拒否する |
+ * | 組み込みフィールド 5 種 | どちらもある。フォームから外せる |
+ * | `CATEGORY` / `STATUS` / `STATUS_ASSIGNEE` | 必ず `false`。アプリ設定でありレイアウトに現れない |
  */
 export namespace Field {
 	// --- サブテーブルに入れられる 17 種。所属は 3 択 ---
 
 	export type SingleLineText = Property.SingleLineText & {
+		placed: true;
 		parent: FieldParent;
 	};
-	export type Number = Property.Number & { parent: FieldParent };
-	export type Calc = Property.Calc & { parent: FieldParent };
-	export type MultiLineText = Property.MultiLineText & { parent: FieldParent };
-	export type RichText = Property.RichText & { parent: FieldParent };
-	export type Link = Property.Link & { parent: FieldParent };
-	export type CheckBox = Property.CheckBox & { parent: FieldParent };
-	export type RadioButton = Property.RadioButton & { parent: FieldParent };
-	export type Dropdown = Property.Dropdown & { parent: FieldParent };
-	export type MultiSelect = Property.MultiSelect & { parent: FieldParent };
-	export type File = Property.File & { parent: FieldParent };
-	export type Date = Property.Date & { parent: FieldParent };
-	export type Time = Property.Time & { parent: FieldParent };
-	export type DateTime = Property.DateTime & { parent: FieldParent };
-	export type UserSelect = Property.UserSelect & { parent: FieldParent };
+	export type Number = Property.Number & {
+		placed: true;
+		parent: FieldParent;
+	};
+	export type Calc = Property.Calc & {
+		placed: true;
+		parent: FieldParent;
+	};
+	export type MultiLineText = Property.MultiLineText & {
+		placed: true;
+		parent: FieldParent;
+	};
+	export type RichText = Property.RichText & {
+		placed: true;
+		parent: FieldParent;
+	};
+	export type Link = Property.Link & {
+		placed: true;
+		parent: FieldParent;
+	};
+	export type CheckBox = Property.CheckBox & {
+		placed: true;
+		parent: FieldParent;
+	};
+	export type RadioButton = Property.RadioButton & {
+		placed: true;
+		parent: FieldParent;
+	};
+	export type Dropdown = Property.Dropdown & {
+		placed: true;
+		parent: FieldParent;
+	};
+	export type MultiSelect = Property.MultiSelect & {
+		placed: true;
+		parent: FieldParent;
+	};
+	export type File = Property.File & {
+		placed: true;
+		parent: FieldParent;
+	};
+	export type Date = Property.Date & {
+		placed: true;
+		parent: FieldParent;
+	};
+	export type Time = Property.Time & {
+		placed: true;
+		parent: FieldParent;
+	};
+	export type DateTime = Property.DateTime & {
+		placed: true;
+		parent: FieldParent;
+	};
+	export type UserSelect = Property.UserSelect & {
+		placed: true;
+		parent: FieldParent;
+	};
 	export type OrganizationSelect = Property.OrganizationSelect & {
+		placed: true;
 		parent: FieldParent;
 	};
-	export type GroupSelect = Property.GroupSelect & { parent: FieldParent };
+	export type GroupSelect = Property.GroupSelect & {
+		placed: true;
+		parent: FieldParent;
+	};
 
 	/** ルックアップのキーフィールド。種別ごとに分ける */
 	export type LookupSingleLineText = LookupSingleLineTextProperty & {
+		placed: true;
 		parent: FieldParent;
 	};
-	export type LookupNumber = LookupNumberProperty & { parent: FieldParent };
+	export type LookupNumber = LookupNumberProperty & {
+		placed: true;
+		parent: FieldParent;
+	};
 
-	// --- テーブル内になり得ないもの。所属は 2 択 ---
+	// --- テーブル内になり得ないもの ---
 
-	export type RecordNumber = Property.RecordNumber & {
+	export type ReferenceTable = Property.ReferenceTable & {
+		placed: true;
 		parent: ElementParent;
 	};
-	export type Creator = Property.Creator & { parent: ElementParent };
-	export type CreatedTime = Property.CreatedTime & { parent: ElementParent };
-	export type Modifier = Property.Modifier & { parent: ElementParent };
-	export type UpdatedTime = Property.UpdatedTime & { parent: ElementParent };
-	export type ReferenceTable = Property.ReferenceTable & {
-		parent: ElementParent;
+
+	export type RecordNumber = Property.RecordNumber & BuiltinPlacement;
+	export type Creator = Property.Creator & BuiltinPlacement;
+	export type CreatedTime = Property.CreatedTime & BuiltinPlacement;
+	export type Modifier = Property.Modifier & BuiltinPlacement;
+	export type UpdatedTime = Property.UpdatedTime & BuiltinPlacement;
+
+	// --- レイアウトに現れないもの ---
+
+	export type Category = Property.Category & { placed: false; parent: null };
+	export type Status = Property.Status & { placed: false; parent: null };
+	export type StatusAssignee = Property.StatusAssignee & {
+		placed: false;
+		parent: null;
 	};
 
 	/** サブテーブルの中に置ける種別 */
@@ -166,12 +244,15 @@ export namespace Field {
 
 	export type OneOf =
 		| InSubtable
+		| ReferenceTable
 		| RecordNumber
 		| Creator
 		| CreatedTime
 		| Modifier
 		| UpdatedTime
-		| ReferenceTable;
+		| Category
+		| Status
+		| StatusAssignee;
 }
 
 /**
@@ -220,91 +301,29 @@ export type Group = {
 };
 
 /**
- * `Form.unplaced` の要素。**`properties` にあって `layout` に無いもの。**
- *
- * 2 種類ある。
- *
- *  - **プロセス管理・カテゴリー** ... フォームの要素ではなくアプリ設定なので
- *    原理的にレイアウトに出ない。`enabled` が設定を反映する（2026-09-10 実測）
- *  - **フォームから外した組み込みフィールド**
- *
- * **`parent` を持たない。** 「フォームに置かれていない」ことと
- * 「トップレベルに置かれている」（`parent: null`）は違う。
- * `parent: null` で兼ねると区別できなくなる。
- *
- * ## 種別を絞っていない理由
- *
- * 「値を持つフィールドは必ずレイアウトに現れる」は**測っていない**。
- * `updateFormLayout` でフィールドを省いたときに受け入れられるかを
- * 確かめていないので、絞らずに全種別を受ける。
- * 絞ると、測っていない主張を型で言うことになる。
- *
- * `SUBTABLE` / `GROUP` は `Table` / `Group` と同じ形で入る
- * （中のフィールドを持たない）。
- */
-export type Unplaced =
-	| Property.RecordNumber
-	| Property.Creator
-	| Property.CreatedTime
-	| Property.Modifier
-	| Property.UpdatedTime
-	| Property.Category
-	| Property.Status
-	| Property.StatusAssignee
-	| Property.SingleLineText
-	| Property.Number
-	| Property.Calc
-	| Property.MultiLineText
-	| Property.RichText
-	| Property.Link
-	| Property.CheckBox
-	| Property.RadioButton
-	| Property.Dropdown
-	| Property.MultiSelect
-	| Property.File
-	| Property.Date
-	| Property.Time
-	| Property.DateTime
-	| Property.UserSelect
-	| Property.OrganizationSelect
-	| Property.GroupSelect
-	| Property.ReferenceTable
-	| LookupSingleLineTextProperty
-	| LookupNumberProperty
-	| Table
-	| Group;
-
-/**
  * `toForm` が返すもの。
- *
- * ## なぜ 5 つに分けるのか
- *
- * kintone-pretty-fields は `{ fields, spacers }` の 2 つで、
- * 消費側 6 本が同じ 2 行（`filter(isSubtable)` / `filter(isGroup)`）を
- * 毎回書いていた。ここで返してしまう。
  *
  * | | |
  * |---|---|
- * | `fields` | フォームに置かれた実フィールド。**レイアウト順**。所属あり |
+ * | `fields` | 値を持つフィールドすべて。所属と `placed` あり |
  * | `tables` | サブテーブル。中のフィールドは持たない |
  * | `groups` | グループ。同上 |
- * | `elements` | `SPACER` / `LABEL` / `HR`。**レイアウト順**。所属あり |
- * | `unplaced` | `properties` にあって `layout` に無いもの。所属を持たない |
+ * | `elements` | `SPACER` / `LABEL` / `HR`。所属あり |
  *
  * ## 順序
  *
- * `fields` と `elements` は**レイアウト順**（左上が先、右下が後）。
- * 位置を持たないものが混ざらないので、この約束が守れる。
- * kintone-pretty-fields は位置を持たないフィールドを配列に混ぜていて、
- * しかも先頭に足すか末尾に足すかが揃っていなかった。
+ * `fields` は**置かれているものがレイアウト順**（左上が先、右下が後）で先に並び、
+ * 置かれていないものが `properties` のキー順（`getFormFields` が返した順序）で続く。
+ * `tables` / `groups` / `elements` はレイアウト順。
  *
- * `tables` / `groups` もレイアウト順。`unplaced` は `properties` の
- * キー順（`getFormFields` が返した順序）。
+ * ## `tables` / `groups` は `placed` を持たない
+ *
+ * 必ず置かれている。レイアウトから省くと `updateFormLayout` が拒否する
+ * （`fixtures/layout-behavior.md`）。
  */
 export type Form = {
 	fields: Field.OneOf[];
 	tables: Table[];
 	groups: Group[];
 	elements: Element.OneOf[];
-	unplaced: Unplaced[];
 };

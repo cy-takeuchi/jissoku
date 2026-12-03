@@ -1,5 +1,5 @@
 import { describe, expectTypeOf, test } from "vitest";
-import { isInGroup, isInSubtable, isTopLevel } from "./guard.js";
+import { isInGroup, isInSubtable, isPlaced, isTopLevel } from "./guard.js";
 import type { Element, Field, Parent } from "./types/field.js";
 
 /**
@@ -8,7 +8,7 @@ import type { Element, Field, Parent } from "./types/field.js";
  * **ここがガードの存在理由そのもの。**
  * 入れ子の判別子（`f.parent.type`）は型述語推論で埋まらないので
  * （実測。`filter((f) => f.parent?.type === "SUBTABLE")` は絞れない）、
- * この 3 つだけを出している。
+ * 所属のガードを出している。
  *
  * 消費側で実害が出ていたのもここ ── `f.table!` の `biome-ignore` と、
  * `code` の一致だけで `InSubtable` だと言い切る嘘の型述語。
@@ -39,11 +39,42 @@ describe("所属で絞れる", () => {
 		>();
 	});
 
-	test("トップレベルに絞ると parent が null になる", () => {
+	test("トップレベルに絞ると parent が null になり、置かれていないものが落ちる", () => {
 		const topLevel = fields.filter(isTopLevel);
 		expectTypeOf(topLevel).toEqualTypeOf<
-			Array<Field.OneOf & { parent: null }>
+			Array<Exclude<Field.OneOf, { placed: false }> & { parent: null }>
 		>();
+		expectTypeOf<
+			Extract<(typeof topLevel)[number], { type: "CATEGORY" }>
+		>().toEqualTypeOf<never>();
+		expectTypeOf<(typeof topLevel)[number]["placed"]>().toEqualTypeOf<true>();
+	});
+});
+
+describe("置かれているかで絞れる", () => {
+	test("プロセス管理系が落ち、placed が true になる", () => {
+		const placed = fields.filter(isPlaced);
+		expectTypeOf<(typeof placed)[number]["placed"]>().toEqualTypeOf<true>();
+		expectTypeOf<
+			Extract<
+				(typeof placed)[number],
+				{ type: "CATEGORY" | "STATUS" | "STATUS_ASSIGNEE" }
+			>
+		>().toEqualTypeOf<never>();
+	});
+
+	test("組み込みフィールドは置かれている側だけが残る", () => {
+		const placed = fields.filter(isPlaced);
+		expectTypeOf<
+			Extract<(typeof placed)[number], { type: "RECORD_NUMBER" }>
+		>().toEqualTypeOf<Extract<Field.RecordNumber, { placed: true }>>();
+	});
+
+	/** 置かれていることが要る処理の引数に、絞っていないものを渡せない */
+	test("置かれていないものは置かれているものの型に渡せない", () => {
+		type PlacedField = Extract<Field.OneOf, { placed: true }>;
+		expectTypeOf<Field.Category>().not.toExtend<PlacedField>();
+		expectTypeOf<Field.OneOf>().not.toExtend<PlacedField>();
 	});
 });
 
