@@ -41,27 +41,39 @@ const form: Form = (() => {
 })();
 
 describe("振り分け", () => {
-	test("プロセス管理系だけが unplaced に入る", () => {
-		expect(form.unplaced.map((f) => f.type).sort()).toEqual([
+	const unplaced = form.fields.filter((f) => !f.placed);
+
+	test("置かれていないのはプロセス管理系だけ", () => {
+		expect(unplaced.map((f) => f.type).sort()).toEqual([
 			"CATEGORY",
 			"STATUS",
 			"STATUS_ASSIGNEE",
 		]);
 	});
 
-	test("unplaced は parent を持たない", () => {
-		for (const item of form.unplaced) {
-			expect(item, `${item.code} に parent がある`).not.toHaveProperty(
-				"parent",
-			);
+	test("置かれていないものは parent が null", () => {
+		for (const item of unplaced) {
+			expect(item.parent, `${item.code} に所属がある`).toBeNull();
 		}
 	});
 
 	/** `enabled` で絞らない。フィールドの内容をそのまま返す */
-	test("unplaced は enabled をそのまま持つ", () => {
-		for (const item of form.unplaced) {
+	test("プロセス管理系は enabled をそのまま持つ", () => {
+		for (const item of unplaced) {
 			expect(item).toHaveProperty("enabled");
 		}
+	});
+
+	test("置かれているものが先、置かれていないものが後", () => {
+		const firstUnplaced = form.fields.findIndex((f) => !f.placed);
+		expect(firstUnplaced).toBeGreaterThan(0);
+		expect(form.fields.slice(firstUnplaced).every((f) => !f.placed)).toBe(true);
+	});
+
+	test("isPlaced は placed と一致する", () => {
+		expect(form.fields.filter(guard.isPlaced)).toEqual(
+			form.fields.filter((f) => f.placed),
+		);
 	});
 
 	test("tables と groups は 1 つずつ", () => {
@@ -85,15 +97,9 @@ describe("振り分け", () => {
 		]);
 	});
 
-	test("fields に SUBTABLE / GROUP / プロセス管理系は入らない", () => {
+	test("fields に SUBTABLE / GROUP は入らない", () => {
 		const types = new Set(form.fields.map((f) => f.type));
-		for (const type of [
-			"SUBTABLE",
-			"GROUP",
-			"CATEGORY",
-			"STATUS",
-			"STATUS_ASSIGNEE",
-		]) {
+		for (const type of ["SUBTABLE", "GROUP"]) {
 			expect(types.has(type as never), `${type} が fields に入っている`).toBe(
 				false,
 			);
@@ -161,11 +167,22 @@ describe("所属", () => {
 		}
 	});
 
-	test("所属は 3 つに分かれ、重複しない", () => {
+	test("置かれているものは所属で 3 つに分かれ、重複しない", () => {
 		const inTable = form.fields.filter(guard.isInSubtable).length;
 		const inGroup = form.fields.filter(guard.isInGroup).length;
 		const topLevel = form.fields.filter(guard.isTopLevel).length;
-		expect(inTable + inGroup + topLevel).toBe(form.fields.length);
+		expect(inTable + inGroup + topLevel).toBe(
+			form.fields.filter(guard.isPlaced).length,
+		);
+	});
+
+	/** `parent === null` だけで判定すると混ざる */
+	test("置かれていないものは isTopLevel を通らない", () => {
+		const topLevel = form.fields.filter(guard.isTopLevel);
+		expect(topLevel.every((f) => f.placed)).toBe(true);
+		expect(form.fields.filter((f) => f.parent === null).length).toBeGreaterThan(
+			topLevel.length,
+		);
 	});
 
 	/** 親のラベルを持つので、消費側がコードから引き直さなくて済む */
@@ -191,9 +208,9 @@ describe("レイアウト順", () => {
 		]);
 	});
 
-	/** サブテーブルは最後の行なので、その中身も最後に並ぶ */
-	test("サブテーブル内のフィールドは末尾に並ぶ", () => {
-		const tail = form.fields.slice(-17);
+	/** サブテーブルは最後の行なので、その中身も置かれているものの最後に並ぶ */
+	test("サブテーブル内のフィールドは置かれているものの末尾に並ぶ", () => {
+		const tail = form.fields.filter(guard.isPlaced).slice(-17);
 		expect(tail.every((f) => f.parent?.code === "subtable")).toBe(true);
 	});
 });
@@ -208,6 +225,7 @@ describe("ルックアップ", () => {
 			"lookup",
 			"noLabel",
 			"parent",
+			"placed",
 			"required",
 			"type",
 		]);
@@ -244,7 +262,7 @@ describe("ルックアップ", () => {
 });
 
 describe("フィールドの内容をそのまま通す", () => {
-	test("parent 以外のキーが properties と一致する", () => {
+	test("parent と placed 以外のキーが properties と一致する", () => {
 		const { properties } = measured("fixture");
 		for (const field of form.fields) {
 			// サブテーブル内は properties のトップレベルに無いので表の中から引く
@@ -259,7 +277,7 @@ describe("フィールドの内容をそのまま通す", () => {
 			if (raw === undefined)
 				throw new Error(`${field.code} が properties に無い`);
 
-			const { parent: _parent, ...rest } = field;
+			const { parent: _parent, placed: _placed, ...rest } = field;
 			const expected =
 				"lookup" in raw
 					? // ルックアップは type を書き直しているので、そこだけ別に見る
@@ -279,29 +297,30 @@ describe("フィールドの内容をそのまま通す", () => {
 	});
 });
 
-describe("フォームから外した組み込みフィールドも unplaced に入る", () => {
+describe("フォームから外した組み込みフィールド", () => {
 	/**
 	 * **実測 2026-09-10。** ルックアップ元アプリのレイアウトは
 	 * `key` / `name` / `amount` の 3 行だけで、**組み込みフィールド 5 つが
 	 * properties にあってレイアウトに無い**。
-	 *
-	 * これが `unplaced` の 2 種類目（フォームから外した組み込みフィールド）で、
-	 * 想定ではなく実在することがここで確かめられている。
-	 * `parent: null` で兼ねていたら「トップレベルに置かれている」と
-	 * 区別できず、消費側が `setFieldShown` を呼んで失敗する。
 	 */
-	test("プロセス管理が無効なアプリでも整形できる", () => {
+	const source = (() => {
 		const { properties, layout } = measured("lookupSource");
-		const source = toForm(properties, layout);
-		expect(source.fields.map((f) => f.code)).toEqual(["key", "name", "amount"]);
+		return toForm(properties, layout);
+	})();
+	const unplaced = source.fields.filter((f) => !f.placed);
+
+	test("プロセス管理が無効なアプリでも整形できる", () => {
+		expect(source.fields.filter(guard.isPlaced).map((f) => f.code)).toEqual([
+			"key",
+			"name",
+			"amount",
+		]);
 		expect(source.tables).toEqual([]);
 		expect(source.groups).toEqual([]);
 		expect(source.elements).toEqual([]);
 	});
 
-	test("組み込み 5 つとプロセス管理系 3 つが unplaced に入る", () => {
-		const { properties, layout } = measured("lookupSource");
-		const { unplaced } = toForm(properties, layout);
+	test("組み込み 5 つとプロセス管理系 3 つが置かれていない", () => {
 		expect(unplaced.map((f) => f.type).sort()).toEqual([
 			"CATEGORY",
 			"CREATED_TIME",
@@ -312,12 +331,16 @@ describe("フォームから外した組み込みフィールドも unplaced に
 			"STATUS_ASSIGNEE",
 			"UPDATED_TIME",
 		]);
+		for (const item of unplaced) expect(item.parent).toBeNull();
+	});
+
+	test("置かれているものの後に並ぶ", () => {
+		expect(source.fields.slice(0, 3).every((f) => f.placed)).toBe(true);
+		expect(source.fields.slice(3)).toEqual(unplaced);
 	});
 
 	/** プロセス管理系だけが `enabled` を持つ。絞らずそのまま返す */
 	test("プロセス管理系は enabled: false のまま返る", () => {
-		const { properties, layout } = measured("lookupSource");
-		const { unplaced } = toForm(properties, layout);
 		const process = unplaced.filter(
 			(f) =>
 				f.type === "CATEGORY" ||
@@ -331,8 +354,6 @@ describe("フォームから外した組み込みフィールドも unplaced に
 	});
 
 	test("組み込みフィールドは enabled を持たない", () => {
-		const { properties, layout } = measured("lookupSource");
-		const { unplaced } = toForm(properties, layout);
 		const builtIn = unplaced.filter((f) => f.type === "RECORD_NUMBER");
 		expect(builtIn).toHaveLength(1);
 		expect(builtIn[0]).not.toHaveProperty("enabled");
@@ -340,6 +361,33 @@ describe("フォームから外した組み込みフィールドも unplaced に
 });
 
 describe("食い違いは黙って読み飛ばさない", () => {
+	/** 根拠は `fixtures/layout-behavior.md`。kintone がレイアウトからの省略を拒否する */
+	test("フォームから外せない種別がレイアウトに無ければ落ちる", () => {
+		const { properties, layout } = measured("fixture");
+		// 行は通常のフィールドを含むものを選ぶ（要素だけの行は省いても食い違わない）
+		const row = layout.findIndex(
+			(entry) =>
+				entry.type === "ROW" &&
+				entry.fields.some((f) => f.type === "SINGLE_LINE_TEXT"),
+		);
+		const subtable = layout.findIndex((entry) => entry.type === "SUBTABLE");
+		const group = layout.findIndex((entry) => entry.type === "GROUP");
+		for (const index of [row, subtable, group]) {
+			expect(index).toBeGreaterThanOrEqual(0);
+			expect(() => toForm(properties, layout.toSpliced(index, 1))).toThrow(
+				FormDefinitionError,
+			);
+		}
+	});
+
+	test("組み込みフィールドだけの行はレイアウトに無くても落ちない", () => {
+		const { properties, layout } = measured("fixture");
+		const form = toForm(properties, layout.slice(1));
+		expect(form.fields.filter((f) => !f.placed).map((f) => f.type)).toContain(
+			"RECORD_NUMBER",
+		);
+	});
+
 	test("レイアウトが参照するフィールドが properties に無ければ落ちる", () => {
 		expect(() =>
 			toForm({}, [

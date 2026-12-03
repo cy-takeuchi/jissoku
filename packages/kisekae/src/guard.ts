@@ -1,7 +1,7 @@
 import type { Field, FieldParent, Parent } from "./types/field.js";
 
 /**
- * 所属で絞り込む型ガード。**これだけしか出さない。**
+ * 置かれ方で絞り込む型ガード。**これだけしか出さない。**
  *
  * ## 種別ごとのガードを出さない理由
  *
@@ -42,7 +42,7 @@ type SubtableParent = Extract<Parent, { type: "SUBTABLE" }>;
  * レイアウト要素の `parent` は `ElementParent`（グループか `null`）で、
  * `FieldParent` の部分型なのでこの制約を満たす。
  */
-type Placed = { parent: FieldParent };
+type HasParent = { parent: FieldParent };
 
 /**
  * サブテーブルの中にあるか。
@@ -57,7 +57,7 @@ type Placed = { parent: FieldParent };
  * inTable[0].parent.code;   // string。`!` は要らない
  * ```
  */
-export const isInSubtable = <T extends Placed>(
+export const isInSubtable = <T extends HasParent>(
 	item: T,
 ): item is Extract<T, Field.InSubtable> & { parent: SubtableParent } =>
 	item.parent?.type === "SUBTABLE";
@@ -69,16 +69,37 @@ export const isInSubtable = <T extends Placed>(
  * スペーサーの所属グループを引くのは消費側の実需
  * （`generateSpaceOptions` が選択肢の見出しに使っている）。
  */
-export const isInGroup = <T extends Placed>(
+export const isInGroup = <T extends HasParent>(
 	item: T,
 ): item is T & { parent: GroupParent } => item.parent?.type === "GROUP";
 
 /**
  * フォームのトップレベルに置かれているか。
  *
- * **「フォームに置かれていない」とは違う。** そちらは `form.unplaced`。
- * `parent: null` は「置かれていて、テーブルにもグループにも入っていない」。
+ * **`parent === null` だけでは判定できない。**
+ * フォームに置かれていないフィールドも `parent: null` を持つ。
+ * レイアウト要素は `placed` を持たない（必ず置かれている）。
  */
-export const isTopLevel = <T extends Placed>(
+export const isTopLevel = <T extends HasParent>(
 	item: T,
-): item is T & { parent: null } => item.parent === null;
+): item is Exclude<T, { placed: false }> & { parent: null } =>
+	item.parent === null && !("placed" in item && item.placed === false);
+
+/**
+ * フォームに置かれているか。
+ *
+ * `kintone.app.record.setFieldShown` のように画面上の要素を相手にする処理は、
+ * 置かれていないフィールドに呼ぶと失敗する。先にこれで絞る。
+ *
+ * `filter((f) => f.placed)` でも同じ型に絞れる。
+ * 名前を付けて出すのは、絞ってから使うのが既定だと分かるようにするため。
+ *
+ * ```ts
+ * for (const f of form.fields.filter(guard.isPlaced)) {
+ *   kintone.app.record.setFieldShown(f.code, false);
+ * }
+ * ```
+ */
+export const isPlaced = <T extends { placed: boolean }>(
+	item: T,
+): item is Extract<T, { placed: true }> => item.placed;

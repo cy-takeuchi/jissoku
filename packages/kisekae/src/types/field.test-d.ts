@@ -7,7 +7,6 @@ import type {
 	Form,
 	Group,
 	Table,
-	Unplaced,
 } from "./field.js";
 import type { Property } from "./raw.js";
 
@@ -18,7 +17,7 @@ import type { Property } from "./raw.js";
  *
  * 縛るのは 3 点。
  *
- *  1. **`Raw` との差分が `parent` だけ**であること（派生値を足していない）
+ *  1. **`Raw` との差分が `parent` と `placed` だけ**であること（派生値を足していない）
  *  2. **`filter((f) => f.type === "...")` が絞れる**こと
  *     （ルックアップの分割が効いている＝判別ユニオンが壊れていない）
  *  3. **あり得ない所属が型で書けない**こと
@@ -29,25 +28,25 @@ import type { Property } from "./raw.js";
  * unsound だった。**壊れていないことを機械で確かめる。**
  */
 
-describe("Raw との差分は parent だけ", () => {
-	test("parent を除くと Raw と一致する", () => {
+describe("Raw との差分は parent と placed だけ", () => {
+	test("parent と placed を除くと Raw と一致する", () => {
 		expectTypeOf<
-			Omit<Field.SingleLineText, "parent">
+			Omit<Field.SingleLineText, "parent" | "placed">
 		>().toEqualTypeOf<Property.SingleLineText>();
 		expectTypeOf<
-			Omit<Field.Number, "parent">
+			Omit<Field.Number, "parent" | "placed">
 		>().toEqualTypeOf<Property.Number>();
 		expectTypeOf<
-			Omit<Field.CheckBox, "parent">
+			Omit<Field.CheckBox, "parent" | "placed">
 		>().toEqualTypeOf<Property.CheckBox>();
 		expectTypeOf<
-			Omit<Field.UserSelect, "parent">
+			Omit<Field.UserSelect, "parent" | "placed">
 		>().toEqualTypeOf<Property.UserSelect>();
 		expectTypeOf<
-			Omit<Field.RecordNumber, "parent">
+			Omit<Field.RecordNumber, "parent" | "placed">
 		>().toEqualTypeOf<Property.RecordNumber>();
 		expectTypeOf<
-			Omit<Field.ReferenceTable, "parent">
+			Omit<Field.ReferenceTable, "parent" | "placed">
 		>().toEqualTypeOf<Property.ReferenceTable>();
 	});
 
@@ -69,18 +68,17 @@ describe("Raw との差分は parent だけ", () => {
 
 	test("派生値を足していない", () => {
 		// sortedOptions / isLookupCopy を持たない。
-		// キーの集合が Raw + parent と完全に一致することで縛られる
+		// キーの集合が Raw + parent + placed と完全に一致することで縛られる
 		expectTypeOf<keyof Field.CheckBox>().toEqualTypeOf<
-			keyof Property.CheckBox | "parent"
+			keyof Property.CheckBox | "parent" | "placed"
 		>();
 		expectTypeOf<keyof Field.SingleLineText>().toEqualTypeOf<
-			keyof Property.SingleLineText | "parent"
+			keyof Property.SingleLineText | "parent" | "placed"
 		>();
 	});
 });
 
 declare const fields: Field.OneOf[];
-declare const unplaced: Unplaced[];
 
 describe("type で絞れる（判別ユニオンが壊れていない）", () => {
 	/**
@@ -177,15 +175,12 @@ describe("あり得ない所属を型で書けない", () => {
 });
 
 describe("バケツの中身", () => {
-	test("fields に SUBTABLE / GROUP / CATEGORY は入らない", () => {
+	test("fields に SUBTABLE / GROUP は入らない", () => {
 		expectTypeOf<
 			Extract<Field.OneOf, { type: "SUBTABLE" }>
 		>().toEqualTypeOf<never>();
 		expectTypeOf<
 			Extract<Field.OneOf, { type: "GROUP" }>
-		>().toEqualTypeOf<never>();
-		expectTypeOf<
-			Extract<Field.OneOf, { type: "CATEGORY" }>
 		>().toEqualTypeOf<never>();
 	});
 
@@ -198,47 +193,56 @@ describe("バケツの中身", () => {
 		>();
 	});
 
-	test("unplaced は parent を持たない", () => {
-		expectTypeOf<
-			Extract<Unplaced, { parent: unknown }>
-		>().toEqualTypeOf<never>();
-	});
-
-	/** `enabled` を見て絞れる形で返る（kisekae は絞らない） */
-	test("unplaced でも type で絞れる", () => {
-		expectTypeOf(unplaced.filter((f) => f.type === "CATEGORY")).toEqualTypeOf<
-			Property.Category[]
-		>();
-		expectTypeOf(unplaced.filter((f) => f.type === "STATUS")).toEqualTypeOf<
-			Property.Status[]
-		>();
-	});
-
-	test("Form のキーは 5 つ", () => {
+	test("Form のキーは 4 つ", () => {
 		expectTypeOf<keyof Form>().toEqualTypeOf<
-			"fields" | "tables" | "groups" | "elements" | "unplaced"
+			"fields" | "tables" | "groups" | "elements"
+		>();
+	});
+});
+
+/** 根拠は `fixtures/layout-behavior.md` */
+describe("placed は種別で決まる", () => {
+	test("通常のフィールド・ルックアップ・関連レコード一覧は必ず置かれている", () => {
+		expectTypeOf<Field.InSubtable["placed"]>().toEqualTypeOf<true>();
+		expectTypeOf<Field.ReferenceTable["placed"]>().toEqualTypeOf<true>();
+	});
+
+	test("プロセス管理系は必ず置かれていない", () => {
+		expectTypeOf<
+			(Field.Category | Field.Status | Field.StatusAssignee)["placed"]
+		>().toEqualTypeOf<false>();
+		expectTypeOf<
+			(Field.Category | Field.Status | Field.StatusAssignee)["parent"]
+		>().toEqualTypeOf<null>();
+	});
+
+	test("組み込みフィールドはどちらもある", () => {
+		expectTypeOf<Field.RecordNumber["placed"]>().toEqualTypeOf<boolean>();
+		expectTypeOf<Field.Creator["placed"]>().toEqualTypeOf<boolean>();
+	});
+
+	test("置かれていない組み込みフィールドは所属を持てない", () => {
+		expectTypeOf<
+			Extract<Field.RecordNumber, { placed: false }>["parent"]
+		>().toEqualTypeOf<null>();
+	});
+
+	test("placed を直接見ても絞れる", () => {
+		expectTypeOf(fields.filter((f) => f.placed)).toEqualTypeOf<
+			Array<Extract<Field.OneOf, { placed: true }>>
+		>();
+		expectTypeOf(fields.filter((f) => !f.placed)).toEqualTypeOf<
+			Array<Extract<Field.OneOf, { placed: false }>>
 		>();
 	});
 
-	/**
-	 * **`Unplaced` は `Property.OneOf` を 26 メンバ書き写している。**
-	 * `Raw` に種別が増えたときに書き忘れると、その種別だけ
-	 * 「レイアウトに無いと消える」ことになるが、型は通る。
-	 *
-	 * 種別を絞っていないことが `Unplaced` の設計なので
-	 * （「値を持つフィールドは必ずレイアウトに現れる」は測っていない）、
-	 * **絞られていないことを機械で見る。**
-	 *
-	 * ルックアップとサブテーブルは形を変えて入れるので除く
-	 * （`LookupSingleLineTextProperty` / `LookupNumberProperty` と `Table`）。
-	 */
-	test("ルックアップとサブテーブル以外の全プロパティを unplaced が受ける", () => {
-		expectTypeOf<
-			Exclude<
-				Property.OneOf,
-				| Property.Lookup
-				| Property.Subtable<{ [fieldCode: string]: Property.InSubtable }>
-			>
-		>().toMatchTypeOf<Unplaced>();
+	/** 判別ユニオンを壊していないこと。`enabled` を見て絞れる */
+	test("プロセス管理系も type で絞れる", () => {
+		expectTypeOf(fields.filter((f) => f.type === "CATEGORY")).toEqualTypeOf<
+			Field.Category[]
+		>();
+		expectTypeOf(fields.filter((f) => f.type === "STATUS")).toEqualTypeOf<
+			Field.Status[]
+		>();
 	});
 });

@@ -17,7 +17,7 @@
 判断の記録は [`docs/DECISIONS.md`](docs/DECISIONS.md)。
 **直してはいけない設計**は [`CLAUDE.md`](CLAUDE.md) にまとめてある
 （ルックアップの分割 / 種別ごとのガードを出さない / 派生値を持たない /
-`unplaced` を `parent: null` で兼ねない）。
+`parent === null` をトップレベルと読まない）。
 
 ## 実測の手順
 
@@ -153,7 +153,7 @@ git push origin main && git push origin kisekae-v0.1.1
 
 `enabled` については「設定を反映するか」を測って、反映することを確認した。
 `CATEGORY` / `STATUS` / `STATUS_ASSIGNEE` に付く。
-組み込みフィールドは `enabled` を**持たない**（`unplaced` のテストが縛っている）。
+組み込みフィールドは `enabled` を**持たない**（`test/toForm.test.ts` が縛っている）。
 
 ### 公式の型を委譲せず、自前で持つ
 

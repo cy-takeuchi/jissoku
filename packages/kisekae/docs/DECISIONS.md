@@ -121,12 +121,12 @@ enabled=false → [文字列]                          ← 落とす
 |---|---|
 | 成果物の中心 | フォーム定義を整形して返すこと。ガードは必要な範囲だけ |
 | 公開する値 | `toForm` / `guard` / 型 `Field` / 型 `Raw` の 4 つだけ |
-| 返り値 | `{ fields, tables, groups, elements, unplaced }` |
-| 所属 | 必須の nullable 1 本。親のラベルも持つ |
+| 返り値 | `{ fields, tables, groups, elements }` |
+| 所属 | 必須の nullable 1 本。親のラベルも持つ。置かれているかは `placed` |
 | 入力 | 純粋関数。クライアントを受け取らない |
 | 型 | 全種別を自前で書き下す。`@kintone/rest-api-client` は devDependency のみ |
 | 等価性テスト | **入力側**（生のフォーム定義）を縛る |
-| ガード | `type` で判別できないものだけ 3 個（`isInSubtable` / `isInGroup` / `isTopLevel`） |
+| ガード | `type` で判別できないものだけ 4 個（`isInSubtable` / `isInGroup` / `isTopLevel` / `isPlaced`） |
 | 実行時依存 | ゼロ。`pack:check` が縛る |
 | tsumekae | **依存しない**。受け渡しの通貨は素の値 |
 | 根拠 | 実測。tsumekae の検証アプリを共有する |
@@ -151,11 +151,10 @@ enabled=false → [文字列]                          ← 落とす
 ```ts
 toForm(properties, layout): Form
 // Form = {
-//   fields,    実フィールド。レイアウト順。parent 付き
+//   fields,    値を持つフィールドすべて。parent / placed 付き
 //   tables,    SUBTABLE の定義（中のフィールドは持たない）
 //   groups,    GROUP の定義（同上）
 //   elements,  SPACER / LABEL / HR。レイアウト順。parent 付き
-//   unplaced,  properties にあって layout に無いもの
 // }
 ```
 
@@ -346,9 +345,9 @@ Raw の型  ←→  キーの表  ←→  fixtures/form/definition.json
 機械で確かめられるのはキーの有無までで、実際に外れていた箇所
 （`LABEL` / `HR` の `elementId`）もそこだった。
 
-## 6. ガードを 3 個に絞る
+## 6. ガードを 4 個に絞る
 
-**決定**: `type` で判別**できないもの**だけ出す。`isInSubtable` / `isInGroup` / `isTopLevel`。
+**決定**: `type` で判別**できないもの**だけ出す。`isInSubtable` / `isInGroup` / `isTopLevel` / `isPlaced`。
 `export * as guard` で名前空間に入れる。
 
 **理由**: TypeScript 7.0.2（tsumekae と kintone-plugins の双方が使用中）の
@@ -365,7 +364,10 @@ Raw の型  ←→  キーの表  ←→  fixtures/form/definition.json
 
 入れ子の判別子だけは `filter` で `f` の型に投影されない
 （`if` の中では `f.parent.code` に `!` なしで触れる）。
-**ガードが要る唯一の場所**で、しかもそこが実害が出ていた場所そのもの。
+所属のガードが要るのはここで、しかもそこが実害が出ていた場所そのもの。
+
+`isPlaced` だけは推論でも絞れる（`filter((f) => f.placed)`）。
+それでも出す理由は [9](#9-レイアウトに現れないフィールド)。
 
 **捨てた選択肢**
 
@@ -397,7 +399,7 @@ namespace Field {
 ```
 
 公式と同じ形（`Lookup` を独立メンバにし `type` を 2 値にする）は採らない。
-ユニオン全体の推論が死に、[6](#6-ガードを-3-個に絞る)が崩れて 33 個のガードが必要になる。
+ユニオン全体の推論が死に、[6](#6-ガードを-4-個に絞る)が崩れて 33 個のガードが必要になる。
 
 ### 実測
 
@@ -503,24 +505,79 @@ setRowValue(newRow, tableField.code, await getInitialValue(tableField));
 
 ## 9. レイアウトに現れないフィールド
 
-**決定**: `unplaced` に分けて返す。`enabled` で絞らず**そのまま返す**。
+**決定**: `fields` に入れ、`placed: false` と `parent: null` を持たせる。
+置かれているものの後に並べる。`enabled` で絞らず**そのまま返す**。
 
 `properties` にあって `layout` に無いものが 2 種類ある。
 プロセス管理系（`CATEGORY` / `STATUS` / `STATUS_ASSIGNEE`。フォームの要素ではなく
 アプリ設定なので原理的にレイアウトに出ない）と、
-利用者がフォームから外した組み込みフィールド。
+利用者がフォームから外した組み込みフィールド。どちらもレコードに値を持つ。
 
 **理由**
 
-1. `fields` が「レイアウト順」であるという約束を守れる。
-   末尾や先頭に足すと、配列の順序が何を意味するのか言えなくなる
-2. 消費側が実際に区別している。`filterFieldPrintable` は
-   `!isStatus(f) && !isStatusAssignee(f)` で除外し、`hideFields` は
-   全フィールドに `setFieldShown(code, false)` を呼ぶ（`CATEGORY` に呼ぶと失敗する）
-3. `enabled` を返してしまえば、`enabled` の値が信頼できるかという
-   [実測待ちの問題](../../tsumekae/docs/DECISIONS.md#enabled-は使える判定できないは測っていないことを書いていた)が
-   どちらに転んでも kisekae は正しい。pretty-fields は絞っていたが、
-   それは `enabled` が信頼できる場合にのみ正しい挙動
+1. 「値を持つフィールドすべて」が要る処理（条件やクエリのフィールドピッカー、
+   REST で取った値の処理）が `fields` だけで書ける。分けて返すと
+   `[...fields, ...unplaced]` を毎回書くことになり、
+   **書き忘れるとステータスが黙って選択肢から消える**
+2. 逆の失敗（置かれていないものに `setFieldShown` を呼ぶ）は kintone がエラーを出す。
+   見えない失敗を既定にするより、見える失敗を既定にする
+3. `enabled` を返してしまえば、絞るかどうかは利用者が決められる
+
+### `placed` は種別で決める
+
+**実測 2026-12-03**（`fixtures/layout-behavior.md`）。動作テスト環境で、
+要素を 1 つ省いたレイアウトを `updateFormLayout` に送った。
+
+| 省いたもの | 結果 |
+|---|---|
+| 組み込みフィールド 5 種 | 受け入れ。`properties` に残り、レイアウトから消える |
+| 行に置ける通常の種別すべて・ルックアップ・`REFERENCE_TABLE` | 拒否（`GAIA_FN11`） |
+| サブテーブル丸ごと / グループ丸ごと | 拒否（`GAIA_FN11`） |
+| サブテーブルの中のフィールド 1 つ | 拒否（`CB_VA01`） |
+
+確かめたのは **REST の `updateFormLayout` が受け入れるか**。
+フォームの設定画面からの操作は測っていない。
+
+これを型に出す。
+
+| | `placed` |
+|---|---|
+| 通常のフィールド・ルックアップ・`REFERENCE_TABLE` | `true` |
+| 組み込みフィールド 5 種 | `{ placed: true; parent: グループか null } \| { placed: false; parent: null }` |
+| `CATEGORY` / `STATUS` / `STATUS_ASSIGNEE` | `false` |
+
+`tables` / `groups` は必ず置かれているので `placed` を持たない。
+
+`toForm` は、外せない種別が `properties` にあってレイアウトに無いとき
+`FormDefinitionError` を投げる。kintone が作れない状態なので、
+入力の食い違い（別のアプリ・別の revision）として扱う。
+
+### `guard.isPlaced` は推論で足りるが出す
+
+`filter((f) => f.placed)` でも同じ型に絞れる（`src/types/field.test-d.ts`）。
+「推論で埋まるガードは出さない」（[6](#6-ガードを-4-個に絞る)）の例外にする。
+
+`fields` に置かれていないものが入ったことで、画面を相手にする処理は
+絞ってから使うのが既定になった。その入口に名前が要る。
+`isTopLevel` / `isInGroup` / `isInSubtable` と並べて、
+「置かれ方で絞るものは `guard` にある」と言えるようにする。
+
+### `parent === null` は 2 つの意味を持つ
+
+置かれていないものも `parent: null`。`f.parent?.label ?? 既定` のような
+読み方が全フィールドに対して同じ形で書けるようにするため。
+代わりに `parent === null` だけでは「トップレベルに置かれている」と言えない。
+`guard.isTopLevel` が `placed` も見る。
+
+**捨てた選択肢**
+
+- **`unplaced` に分けて返す** ── 上の理由 1。`fields` の順序が
+  レイアウト順だけで言える利点はあるが、欠落が見えないことの方が重い
+- **全種別の `placed` を `boolean` にする** ── `isPlaced` で絞っても型が変わらず、
+  置かれていないものを tsc が止められない。実測で種別ごとに決まると分かっている
+- **置かれていないものに `parent` を持たせない** ── `Field.OneOf` の全メンバで
+  `f.parent` に触れなくなり、所属を読むたびに絞り込みが要る
+- **`tables` / `groups` にも `placed` を持たせる** ── 実測で起きないと分かった
 
 ### レイアウト要素は 1 つのリストにまとめる
 
@@ -556,23 +613,17 @@ setRowValue(newRow, tableField.code, await getInitialValue(tableField));
 よって `elements` の `parent` は `{ type: "GROUP"; ... } | null` で正しい。
 サブテーブルの中身は 17 種のフィールドだけで、レイアウト要素は現れない。
 
-### `unplaced` の 2 種類目も実在した
+### フォームから外した組み込みフィールドは実在する
 
 **実測 2026-09-10。** ルックアップ元アプリのレイアウトは 3 行だけで、
 **組み込みフィールド 5 つが `properties` にあってレイアウトに無い**。
-
-つまり `unplaced` は想定ではなく、2 種類とも実在する。
 
 | | 例 | `enabled` |
 |---|---|---|
 | アプリ設定由来（原理的にレイアウトに出ない） | `CATEGORY` / `STATUS` / `STATUS_ASSIGNEE` | 持つ |
 | フォームから外した組み込みフィールド | `RECORD_NUMBER` など | **持たない** |
 
-`enabled` では「置かれていない」ことは分からない。バケツで表すのが正しい。
-
-これらを `parent: null` で兼ねていたら、消費側が
-「トップレベルに置かれている」と読んで `setFieldShown` を呼び、失敗する
-（`hideFields` が実際にやっている処理）。
+`enabled` では「置かれていない」ことは分からない。`placed` で表す。
 
 ## 10. 命名
 
@@ -580,7 +631,7 @@ setRowValue(newRow, tableField.code, await getInitialValue(tableField));
 
 ```ts
 export { toForm } from "./toForm.js";
-export * as guard from "./guard.js";   // isInTable / isInGroup / isTopLevel
+export * as guard from "./guard.js";   // isInSubtable / isInGroup / isTopLevel / isPlaced
 export type { Field, Form, Raw } from "./types.js";
 ```
 
@@ -689,6 +740,7 @@ tsumekae の `setRowValue(row, code, value: unknown)` が `unknown` を受けて
 | `f.table` からラベルを `find` | `f.parent?.label` |
 | `filter(isSubtable)` / `filter(isGroup)` | `tables` / `groups` |
 | `filter(isInSubtable)` / `isNotInSubtable` | `guard.isInSubtable` / `guard.isTopLevel` |
+| `!isStatus(f) && !isStatusAssignee(f)` | `guard.isPlaced` |
 | `spacers` | `elements.filter((e) => e.type === "SPACER")` |
 | `sortedOptions` | 無い。`Object.entries(options).sort()` |
 | `isLookupCopy` | 無い |

@@ -47,7 +47,8 @@
 		"tsc": "tsc --noEmit",
 		"test": "vitest run",
 		"app:collect-form": "tsx tools/collectForm.ts",
-		"fixture:form": "tsx tools/formDefinition.ts"
+		"fixture:form": "tsx tools/formDefinition.ts",
+		"probe:layout": "tsx tools/probeLayout.ts"
 	},
 	"devDependencies": {
 		"@jissoku/rig": "workspace:*",

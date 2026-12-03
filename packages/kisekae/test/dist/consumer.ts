@@ -93,10 +93,16 @@ const tableLabels: string[] = form.tables.map((t) => t.label);
 const openGroups: boolean[] = form.groups.map((g) => g.openGroup);
 const elementIds: string[] = form.elements.map((e) => e.elementId);
 
-// 置かれていないものは parent を持たない。enabled はそのまま返る
-const disabledCategory = form.unplaced.filter(
+// プロセス管理系も fields に入る。enabled はそのまま返る
+const disabledCategory = form.fields.filter(
 	(f) => f.type === "CATEGORY" && !f.enabled,
 );
+
+// 置かれているものだけを受ける関数に、絞らずには渡せない
+declare const hide: (field: Extract<Field.OneOf, { placed: true }>) => void;
+form.fields.filter(guard.isPlaced).forEach(hide);
+// @ts-expect-error 置かれていないものが混ざっている
+form.fields.forEach(hide);
 
 // --- 型を関数の引数に書けること ---
 declare const pickFields: (fields: Field.OneOf[]) => void;

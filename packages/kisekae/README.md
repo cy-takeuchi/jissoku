@@ -24,15 +24,37 @@ const [fields, layout] = await Promise.all([
 const form = toForm(fields.properties, layout.layout);
 ```
 
-返るのは 5 つ。
+返るのは 4 つ。
 
 | | 中身 |
 |---|---|
-| `fields` | フォームに置かれた実フィールド。レイアウト順（左上が先、右下が後）。所属あり |
+| `fields` | 値を持つフィールドすべて。所属と `placed` あり |
 | `tables` | サブテーブル。中のフィールドは持たない |
 | `groups` | グループ。同上 |
 | `elements` | `SPACER` / `LABEL` / `HR`。レイアウト順。所属あり |
-| `unplaced` | `properties` にあって `layout` に無いもの。所属を持たない |
+
+`fields` は、フォームに置かれているものがレイアウト順（左上が先、右下が後）で先に並び、
+置かれていないものが後に続く。
+
+## フォームに置かれていないフィールドも `fields` に入る
+
+ステータス・作業者・カテゴリーと、フォームから外した組み込みフィールド
+（作成者など）は、値を持つがフォームに置かれていない。`placed` で見分ける。
+
+| | `placed` |
+|---|---|
+| 通常のフィールド・ルックアップ・関連レコード一覧 | 必ず `true` |
+| 組み込みフィールド 5 種 | フォームから外すと `false` |
+| `CATEGORY` / `STATUS` / `STATUS_ASSIGNEE` | 必ず `false` |
+
+**画面上の要素を相手にする処理は、先に `guard.isPlaced` で絞る。**
+置かれていないフィールドに `setFieldShown` を呼ぶと失敗する。
+
+```ts
+for (const f of form.fields.filter(guard.isPlaced)) {
+  kintone.app.record.setFieldShown(f.code, false);
+}
+```
 
 ## 所属は必須で、親のラベルを持つ
 
@@ -41,9 +63,9 @@ const form = toForm(fields.properties, layout.layout);
 form.fields.map((f) => f.parent?.label ?? "（トップレベル）");
 ```
 
-`parent` が `null` なのは「フォームのトップレベルに置かれている」という意味。
-「フォームに置かれていない」は `unplaced` で表す。この 2 つは違う
-（`setFieldShown` を呼べるかどうかが変わる）。
+**`parent === null` だけでは「トップレベルに置かれている」と言えない。**
+置かれていないフィールドも `parent` は `null`。
+トップレベルのものは `guard.isTopLevel` で絞る。
 
 所属で絞るときだけガードを使う。
 
